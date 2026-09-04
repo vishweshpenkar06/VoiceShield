@@ -1,0 +1,2 @@
+export const copy = { en:{ standby:'Voice stream ready', verify:'Verify before taking action', blocked:'Call locked — verification failed', secondary:'Secondary verification required', featuresOnly:'Feature-only logging' }, hi:{ standby:'वॉइस स्ट्रीम तैयार है', verify:'कार्रवाई से पहले सत्यापित करें', blocked:'कॉल लॉक — सत्यापन विफल', secondary:'द्वितीयक सत्यापन आवश्यक', featuresOnly:'केवल फीचर लॉगिंग' } } as const
+export type Locale = keyof typeof copy
