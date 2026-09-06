@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: voiceshield-backend
+  datasource:
+    url: jdbc:postgresql://localhost:5432/voiceshield
+    username: vs
+    password: vs
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+ai-service:
+  base-url: http://localhost:8001
+  connect-timeout: 2000
+  read-timeout: 5000
+  max-retries: 1
+
+server:
+  port: 8080
+
+resilience4j:
+  timelimiter:
+    instances:
+      aiService:
+        timeoutDuration: 5s
+  circuitbreaker:
+    instances:
+      aiService:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
