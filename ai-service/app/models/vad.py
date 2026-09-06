@@ -22,18 +22,31 @@ class SileroVAD:
         self._loaded = True
 
     def is_speech(self, audio: np.ndarray, sample_rate: int = 16000) -> bool:
-        """Return True if speech is detected in the audio chunk."""
+        """Return True if speech is detected in the audio chunk.
+
+        Silero VAD requires at least 512 samples (~32ms at 16kHz).
+        Short audio is padded with zeros before analysis.
+        """
         self.load()
         if len(audio) == 0:
             return False
-        # Convert to float32 tensor
+
+        # Pad to minimum length if needed (512 samples for 16kHz)
+        min_samples = 512
+        if len(audio) < min_samples:
+            audio = np.pad(audio, (0, min_samples - len(audio)), mode="constant")
+
         tensor = torch.from_numpy(audio).float()
         if tensor.dim() == 1:
             tensor = tensor.unsqueeze(0)
-        # Silero VAD expects 16kHz
+
         self.model.reset_states()
-        score = self.model(tensor, sample_rate).item()
-        return score > 0.5
+        try:
+            score = self.model(tensor, sample_rate).item()
+            return score > 0.5
+        except Exception:
+            # If VAD fails on unusual input, assume speech
+            return True
 
 
 _vad_instance: Optional[SileroVAD] = None
