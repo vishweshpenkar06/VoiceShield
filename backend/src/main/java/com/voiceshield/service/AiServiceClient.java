@@ -33,7 +33,7 @@ public class AiServiceClient {
                 .build();
 
         HttpClient httpClient = HttpClient.create(provider)
-                .responseTimeout(Duration.ofSeconds(5));
+                .responseTimeout(Duration.ofSeconds(30));
 
         this.webClient = WebClient.builder()
                 .baseUrl(baseUrl)
@@ -94,7 +94,7 @@ public class AiServiceClient {
                     .bodyValue(body)
                     .retrieve()
                     .bodyToMono(JsonNode.class)
-                    .block(Duration.ofSeconds(7));
+                    .block(Duration.ofSeconds(30));
 
             if (response == null) {
                 throw new AiServiceException("Empty response from AI service");

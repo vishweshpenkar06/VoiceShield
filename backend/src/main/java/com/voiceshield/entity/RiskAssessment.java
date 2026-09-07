@@ -1,6 +1,8 @@
 package com.voiceshield.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -26,9 +28,11 @@ public class RiskAssessment {
     @Column(name = "risk_level")
     private String riskLevel;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private String factors;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "model_versions", nullable = false, columnDefinition = "jsonb")
     private String modelVersions;
 
