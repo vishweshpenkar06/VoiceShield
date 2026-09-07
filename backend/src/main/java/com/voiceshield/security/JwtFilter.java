@@ -23,7 +23,7 @@ import java.util.Set;
 public class JwtFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(JwtFilter.class);
-    private static final Set<String> PERMIT_ALL_PATHS = Set.of("/health");
+    private static final Set<String> PERMIT_ALL_PATHS = Set.of("/health", "/api/auth/login", "/api/auth/refresh");
     private final JwtUtil jwtUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
