@@ -12,7 +12,7 @@ INSERT INTO policies (id, version, weights, thresholds, is_active, created_at) V
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
   'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
   'admin@voiceshield.local',
-  '$2b$12$ARRsJVVRD2I/WkJs5.YInOZMW13qv7qK6KI/T9kVic2P/epSHCAAC',
+  '$2b$12$XU9nRkSRB0HTh3pRgcV1KeXU9dp1TPg8pQNwS4SN/sNB4zQ4Hd2kq',
   'admin',
   now()
 );
