@@ -12,7 +12,7 @@ INSERT INTO policies (id, version, weights, thresholds, is_active, created_at) V
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
   'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
   'admin@voiceshield.local',
-  '$2b$12$XU9nRkSRB0HTh3pRgcV1KeXU9dp1TPg8pQNwS4SN/sNB4zQ4Hd2kq',
+  '$2a$12$6IUk5OjnMRp7FQpoMmmNXeZYptaDhj92tt7OLZkG2tTnZbeONyu.2',
   'admin',
   now()
 );
@@ -21,7 +21,7 @@ INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
   'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
   'operator@voiceshield.local',
-  '$2b$12$0Xd7pILBy.eHaixznl8eaeD6ALiCDfQFiw9ULTDWzXfV67kCgIspC',
+  '$2a$12$bX8nF1igxiKxwARJMqWH.eYL79JoCRXCZ.KBVBblPIX7teXjCll66',
   'operator',
   now()
 );
