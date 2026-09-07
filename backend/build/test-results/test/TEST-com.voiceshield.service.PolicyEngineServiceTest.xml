@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.voiceshield.service.PolicyEngineServiceTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-09-07T14:28:49.658Z" hostname="PENKAR" time="0.05">
+  <properties/>
+  <testcase name="sensitiveIntentForcesVerify()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.018"/>
+  <testcase name="critical_escalates()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="boundaryExactMonitorToWarn()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="guarded_monitors()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="high_verifies()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.0"/>
+  <testcase name="boundaryExactWarnToVerify()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.0"/>
+  <testcase name="customThresholds_workedExample()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="boundaryExactAllowToMonitor()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="boundaryExactVerifyToEscalate()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="sensitiveIntentForcesVerifyEvenLow()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="elevated_warns()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <testcase name="lowRisk_allows()" classname="com.voiceshield.service.PolicyEngineServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
