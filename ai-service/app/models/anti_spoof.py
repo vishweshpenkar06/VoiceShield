@@ -1,8 +1,11 @@
 import os
+import logging
 import torch
 import torch.nn as nn
 import numpy as np
 from typing import Optional
+
+logger = logging.getLogger("voiceshield.ai.anti_spoof")
 
 
 class RawNet2Classifier(nn.Module):
@@ -43,6 +46,7 @@ class AntiSpoofModel:
     def __init__(self):
         self.model: Optional[RawNet2Classifier] = None
         self._loaded = False
+        self.degraded = False
         self.model_version = "rawnet2-v1.0"
 
     def load(self, checkpoint_dir: str = "/app/checkpoints"):
@@ -51,10 +55,24 @@ class AntiSpoofModel:
         self.model = RawNet2Classifier(num_classes=1)
         ckpt_path = os.path.join(checkpoint_dir, "rawnet2_asvspoof2019.pt")
         if os.path.exists(ckpt_path):
-            state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True)
-            self.model.load_state_dict(state_dict)
+            try:
+                state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+                self.model.load_state_dict(state_dict)
+                self.degraded = False
+                logger.info("RawNet2 anti-spoof model loaded from checkpoint")
+            except Exception as e:
+                self.degraded = True
+                logger.warning("Failed to load RawNet2 checkpoint, using random weights: %s", e)
+        else:
+            self.degraded = True
+            logger.warning("RawNet2 checkpoint not found at %s, using random weights", ckpt_path)
         self.model.eval()
         self._loaded = True
+
+    def is_model_available(self) -> bool:
+        """Return True if a real checkpoint was loaded (not random weights)."""
+        self.load()
+        return not self.degraded
 
     def predict(self, audio: np.ndarray) -> tuple[float, float]:
         """Return (synthetic_probability, confidence) for a 1-D float32 audio array."""

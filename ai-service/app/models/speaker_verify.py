@@ -1,6 +1,14 @@
 import os
+import logging
 import numpy as np
 from typing import Optional
+
+logger = logging.getLogger("voiceshield.ai.speaker_verify")
+
+
+class ModelUnavailableError(Exception):
+    """Raised when the speaker verification model is not loaded."""
+    pass
 
 
 class SpeakerVerifier:
@@ -14,6 +22,7 @@ class SpeakerVerifier:
     def __init__(self):
         self.model = None
         self._loaded = False
+        self.degraded = False
         self.model_version = "ecapa-voxceleb-v1"
         self.embedding_dim = 192
 
@@ -29,37 +38,51 @@ class SpeakerVerifier:
                 run_opts={"device": "cpu"},
             )
             self._loaded = True
-        except Exception:
-            # Fallback: model not yet downloaded, use placeholder embedding
+            self.degraded = False
+            logger.info("ECAPA-TDNN speaker verification model loaded successfully")
+        except Exception as e:
             self._loaded = True
+            self.degraded = True
+            logger.warning(
+                "ECAPA-TDNN model unavailable, speaker verification will be degraded: %s", e
+            )
+
+    def is_model_available(self) -> bool:
+        """Return True if the real model is loaded and ready for inference."""
+        self.load()
+        return self.model is not None
 
     def extract_embedding(self, audio: np.ndarray, sample_rate: int = 16000) -> np.ndarray:
-        """Extract a 192-dim speaker embedding from audio."""
+        """Extract a 192-dim speaker embedding from audio.
+
+        Raises ModelUnavailableError if the real model is not loaded.
+        """
         self.load()
-        if self.model is not None:
-            import torch
+        if self.model is None:
+            raise ModelUnavailableError(
+                "ECAPA-TDNN model not available. Cannot extract real speaker embedding."
+            )
+        import torch
 
-            tensor = torch.from_numpy(audio).float().unsqueeze(0)
-            embedding = self.model.encode_batch(tensor).squeeze().numpy()
-            # Normalize to unit vector
-            norm = np.linalg.norm(embedding)
-            if norm > 0:
-                embedding = embedding / norm
-            return embedding[: self.embedding_dim]
-        # Placeholder: deterministic embedding from audio hash
-        rng = np.random.RandomState(int.from_bytes(audio[:4].tobytes()[:4], "big") % (2**31))
-        emb = rng.randn(self.embedding_dim).astype(np.float32)
-        emb = emb / np.linalg.norm(emb)
-        return emb
+        tensor = torch.from_numpy(audio).float().unsqueeze(0)
+        embedding = self.model.encode_batch(tensor).squeeze().numpy()
+        # Normalize to unit vector
+        norm = np.linalg.norm(embedding)
+        if norm > 0:
+            embedding = embedding / norm
+        return embedding[: self.embedding_dim]
 
-    def compute_similarity(self, audio: np.ndarray, enrolled_embedding: Optional[list[float]]) -> float:
+    def compute_similarity(self, audio: np.ndarray, enrolled_embedding: Optional[list[float]]) -> Optional[float]:
         """Compute cosine similarity between audio and enrolled embedding.
 
         Returns a value between 0 (no match) and 1 (exact match).
+        Returns None if the model is not available.
         If no enrolled embedding is provided, returns 0.5 (unknown).
         """
         if enrolled_embedding is None or len(enrolled_embedding) != self.embedding_dim:
             return 0.5
+        if not self.is_model_available():
+            return None
         input_emb = self.extract_embedding(audio)
         enrolled = np.array(enrolled_embedding, dtype=np.float32)
         enrolled = enrolled / (np.linalg.norm(enrolled) + 1e-8)

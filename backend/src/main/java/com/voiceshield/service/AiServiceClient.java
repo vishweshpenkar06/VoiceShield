@@ -60,14 +60,21 @@ public class AiServiceClient {
                 throw new AiServiceException("Empty response from AI service");
             }
 
+            boolean degraded = response.path("degraded").asBoolean(false);
+            if (degraded) {
+                log.warn("AI service reported degraded mode for session {}", sessionId);
+            }
+
             return new AiResult(
                     response.path("synthetic_probability").asDouble(),
-                    response.path("speaker_similarity").asDouble(),
+                    response.path("speaker_similarity").isNull()
+                            ? null : response.path("speaker_similarity").asDouble(),
                     response.path("replay_probability").asDouble(),
                     response.path("confidence").asDouble(),
                     response.path("model_version").asText("unknown"),
                     response.path("is_silence").asBoolean(false),
-                    objectMapper.treeToValue(response.path("prosody_features"), Map.class)
+                    objectMapper.treeToValue(response.path("prosody_features"), Map.class),
+                    degraded
             );
         } catch (Exception e) {
             log.error("AI service call failed for session {}: {}", sessionId, e.getMessage());
@@ -77,12 +84,13 @@ public class AiServiceClient {
 
     public record AiResult(
             double syntheticProbability,
-            double speakerSimilarity,
+            Double speakerSimilarity,
             double replayProbability,
             double confidence,
             String modelVersion,
             boolean isSilence,
-            Map<String, Object> prosodyFeatures
+            Map<String, Object> prosodyFeatures,
+            boolean degraded
     ) {}
 
     public static class AiServiceException extends RuntimeException {

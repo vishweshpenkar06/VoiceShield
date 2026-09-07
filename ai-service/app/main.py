@@ -3,13 +3,15 @@ import logging
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from .schemas import AnalyzeRequest, AnalyzeResponse, ProsodyFeatures
-from .pipeline import analyze_chunk
+from .schemas import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse, ProsodyFeatures
+from .pipeline import analyze_chunk, extract_embedding
+from .models.speaker_verify import get_speaker_verifier, ModelUnavailableError
+from .models.anti_spoof import get_anti_spoof
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("voiceshield.ai")
 
-app = FastAPI(title="VoiceShield AI Service", version="0.1.0")
+app = FastAPI(title="VoiceShield AI Service", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,7 +24,27 @@ app.add_middleware(
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "model_version": "rawnet2-v1.0"}
+    """Dynamic health check that reports actual model loading state."""
+    speaker = get_speaker_verifier()
+    anti_spoof = get_anti_spoof()
+
+    # Force load attempt on first health check
+    speaker.load()
+    anti_spoof.load()
+
+    speaker_ok = speaker.is_model_available()
+    anti_spoof_ok = anti_spoof.is_model_available()
+
+    overall_status = "ok" if (speaker_ok and anti_spoof_ok) else "degraded"
+
+    return {
+        "status": overall_status,
+        "models": {
+            "anti_spoof": anti_spoof_ok,
+            "speaker_verify": speaker_ok,
+        },
+        "model_version": anti_spoof.model_version,
+    }
 
 
 @app.post("/analyze", response_model=AnalyzeResponse)
@@ -47,4 +69,35 @@ async def analyze(req: AnalyzeRequest):
         confidence=result["confidence"],
         model_version=result["model_version"],
         is_silence=result["is_silence"],
+        degraded=result["degraded"],
+    )
+
+
+@app.post("/embed", response_model=EmbedResponse)
+async def embed(req: EmbedRequest):
+    """Extract a speaker embedding from an enrollment audio clip."""
+    if not req.audio_base64:
+        raise HTTPException(status_code=400, detail="audio_base64 is required")
+
+    try:
+        result = extract_embedding(audio_b64=req.audio_base64)
+    except ModelUnavailableError as e:
+        logger.error("Embedding extraction failed: model unavailable")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": {
+                    "code": "MODEL_UNAVAILABLE",
+                    "message": str(e),
+                }
+            },
+        )
+    except Exception as e:
+        logger.exception("Embedding extraction failed")
+        raise HTTPException(status_code=500, detail=f"Embedding failed: {str(e)}")
+
+    return EmbedResponse(
+        embedding=result["embedding"],
+        confidence=result["confidence"],
+        degraded=result["degraded"],
     )

@@ -107,7 +107,9 @@ public class CallController {
             // Build fusion input
             RiskFusionService.Input input = new RiskFusionService.Input();
             input.syntheticProbability = aiResult.syntheticProbability();
-            input.speakerSimilarity = aiResult.speakerSimilarity();
+            // speakerSimilarity is null when model is degraded — default to 0.5 (unknown)
+            input.speakerSimilarity = aiResult.speakerSimilarity() != null
+                    ? aiResult.speakerSimilarity() : 0.5;
             input.replayProbability = aiResult.replayProbability();
             // Intent and context are zero in Phase 1 (no STT yet)
             input.intentSeverity = 0.0;

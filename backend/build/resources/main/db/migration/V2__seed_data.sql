@@ -12,16 +12,16 @@ INSERT INTO policies (id, version, weights, thresholds, is_active, created_at) V
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
   'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
   'admin@voiceshield.local',
-  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+  '$2b$12$ARRsJVVRD2I/WkJs5.YInOZMW13qv7qK6KI/T9kVic2P/epSHCAAC',
   'admin',
   now()
 );
 
--- Seed a default operator user (password: operator123)
+-- Seed a default operator user (password: operator123 - bcrypt hash)
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
   'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
   'operator@voiceshield.local',
-  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+  '$2b$12$2aXO3yKCqFY3yBvHDP.d8u0MyJTKSPdMlg5nwclgOo.ACmjOG78rC',
   'operator',
   now()
 );

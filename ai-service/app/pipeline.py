@@ -1,13 +1,15 @@
 import base64
-import io
 import struct
+import logging
 import numpy as np
 from typing import Optional
 
 from .models.vad import get_vad
 from .models.anti_spoof import get_anti_spoof
-from .models.speaker_verify import get_speaker_verifier
+from .models.speaker_verify import get_speaker_verifier, ModelUnavailableError
 from .prosody import extract_prosody
+
+logger = logging.getLogger("voiceshield.ai.pipeline")
 
 
 def decode_audio_b64(audio_b64: str) -> np.ndarray:
@@ -77,6 +79,7 @@ def analyze_chunk(
     """
     audio = decode_audio_b64(audio_b64)
     sample_rate = 16000
+    degraded = False
 
     # 1. VAD
     vad = get_vad()
@@ -85,7 +88,7 @@ def analyze_chunk(
     if not is_speech:
         return {
             "synthetic_probability": 0.0,
-            "speaker_similarity": 0.5,
+            "speaker_similarity": None,
             "replay_probability": 0.0,
             "prosody_features": {
                 "f0_mean": 0.0,
@@ -98,15 +101,25 @@ def analyze_chunk(
             "confidence": 0.3,
             "model_version": "placeholder-v0.1",
             "is_silence": True,
+            "degraded": True,
         }
 
     # 2. Anti-spoof
     anti_spoof = get_anti_spoof()
     synthetic_prob, confidence = anti_spoof.predict(audio)
+    if anti_spoof.degraded:
+        degraded = True
 
     # 3. Speaker verification
     speaker = get_speaker_verifier()
-    speaker_sim = speaker.compute_similarity(audio, enrolled_embedding)
+    try:
+        speaker_sim = speaker.compute_similarity(audio, enrolled_embedding)
+    except ModelUnavailableError:
+        speaker_sim = None
+        degraded = True
+        logger.warning("Speaker verification unavailable, returning null similarity")
+    if speaker.degraded:
+        degraded = True
 
     # 4. Replay heuristic
     replay_prob = compute_replay_probability(synthetic_prob, audio, sample_rate)
@@ -116,10 +129,33 @@ def analyze_chunk(
 
     return {
         "synthetic_probability": round(synthetic_prob, 4),
-        "speaker_similarity": round(speaker_sim, 4),
+        "speaker_similarity": round(speaker_sim, 4) if speaker_sim is not None else None,
         "replay_probability": round(replay_prob, 4),
         "prosody_features": prosody,
         "confidence": round(confidence, 4),
         "model_version": anti_spoof.model_version,
         "is_silence": False,
+        "degraded": degraded,
+    }
+
+
+def extract_embedding(audio_b64: str) -> dict:
+    """Extract a speaker embedding from an enrollment audio clip.
+
+    Returns a dict matching the EmbedResponse schema.
+    Raises ModelUnavailableError if the speaker model is not loaded.
+    """
+    audio = decode_audio_b64(audio_b64)
+    speaker = get_speaker_verifier()
+
+    if not speaker.is_model_available():
+        raise ModelUnavailableError("ECAPA-TDNN model not available for enrollment")
+
+    embedding = speaker.extract_embedding(audio)
+    confidence = 0.85  # Placeholder confidence for enrollment
+
+    return {
+        "embedding": embedding.tolist(),
+        "confidence": confidence,
+        "degraded": False,
     }

@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Optional
 
 
 class AnalyzeRequest(BaseModel):
@@ -22,8 +23,8 @@ class AnalyzeResponse(BaseModel):
     synthetic_probability: float = Field(
         ..., ge=0.0, le=1.0, description="Probability that the audio is synthetic/cloned"
     )
-    speaker_similarity: float = Field(
-        ..., ge=0.0, le=1.0, description="Cosine similarity to enrolled embedding (0=no match, 1=exact)"
+    speaker_similarity: Optional[float] = Field(
+        None, description="Cosine similarity to enrolled embedding (null if model unavailable)"
     )
     replay_probability: float = Field(
         ..., ge=0.0, le=1.0, description="Probability that the audio is a replay attack"
@@ -34,3 +35,14 @@ class AnalyzeResponse(BaseModel):
     )
     model_version: str = Field(..., description="Version tag of the models used")
     is_silence: bool = Field(False, description="True if VAD detected no speech")
+    degraded: bool = Field(False, description="True if any model is running in fallback/placeholder mode")
+
+
+class EmbedRequest(BaseModel):
+    audio_base64: str = Field(..., description="Base64-encoded enrollment audio clip (10-20s, PCM 16kHz mono)")
+
+
+class EmbedResponse(BaseModel):
+    embedding: list[float] = Field(..., description="192-dim ECAPA-TDNN speaker embedding")
+    confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence in the embedding quality")
+    degraded: bool = Field(False, description="True if the embedding was produced by a fallback model")
