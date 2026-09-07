@@ -4,9 +4,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .schemas import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse, ProsodyFeatures
+from .schemas import TranscribeRequest, TranscribeResponse, TranscribeSegment
 from .pipeline import analyze_chunk, extract_embedding
 from .models.speaker_verify import get_speaker_verifier, ModelUnavailableError
 from .models.anti_spoof import get_anti_spoof
+from .models import stt
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("voiceshield.ai")

@@ -46,3 +46,25 @@ class EmbedResponse(BaseModel):
     embedding: list[float] = Field(..., description="192-dim ECAPA-TDNN speaker embedding")
     confidence: float = Field(..., ge=0.0, le=1.0, description="Confidence in the embedding quality")
     degraded: bool = Field(False, description="True if the embedding was produced by a fallback model")
+
+
+class TranscribeRequest(BaseModel):
+    audio_base64: str = Field(..., description="Base64-encoded audio chunk (PCM 16kHz mono or WAV)")
+    session_id: str = Field(..., description="Call session identifier")
+    chunk_seq: int = Field(0, description="Sequence number of this audio chunk")
+
+
+class TranscribeSegment(BaseModel):
+    start: float = Field(..., description="Segment start time in seconds")
+    end: float = Field(..., description="Segment end time in seconds")
+    text: str = Field(..., description="Transcribed text for this segment")
+    avg_logprob: float = Field(0.0, description="Average log probability")
+    no_speech_prob: float = Field(0.0, description="No-speech probability")
+
+
+class TranscribeResponse(BaseModel):
+    text: str = Field("", description="Full transcribed text")
+    language: str = Field("en", description="Detected language")
+    confidence: float = Field(0.0, ge=0.0, le=1.0, description="Transcription confidence")
+    segments: list[TranscribeSegment] = Field(default_factory=list, description="Individual segments")
+    degraded: bool = Field(False, description="True if STT model unavailable")
