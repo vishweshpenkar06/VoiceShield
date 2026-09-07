@@ -133,6 +133,8 @@ export function useVoiceShieldSession() {
       setIncidents([])
       setPolicyAction('ALLOW')
       setFactors([])
+      audioBufferRef.current = null
+      chunkOffsetRef.current = 0
 
       // Upload first chunk immediately
       await uploadChunk(callId)
@@ -190,6 +192,8 @@ export function useVoiceShieldSession() {
     setModal(false)
     callIdRef.current = null
     setDegraded(false)
+    audioBufferRef.current = null
+    chunkOffsetRef.current = 0
   }
 
   // Verify action
