@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+*.md
+.env*
+.vscode
+.idea
+__pycache__
+.pytest_cache
+*.pyc
+ai-service/.pytest_cache
+backend/build
+backend/.gradle
