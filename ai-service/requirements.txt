@@ -5,8 +5,10 @@ numpy==1.26.4
 httpx==0.27.0
 pytest==8.3.0
 pytest-asyncio==0.24.0
-torch==2.4.0
-torchaudio==2.4.0
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.4.0+cpu
+torchaudio==2.4.0+cpu
 librosa==0.10.2
 soundfile==0.12.1
 speechbrain==0.5.16
+faster-whisper==1.1.1
