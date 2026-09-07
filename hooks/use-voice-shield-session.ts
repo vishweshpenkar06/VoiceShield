@@ -78,15 +78,33 @@ export function useVoiceShieldSession() {
     }
   }, [])
 
-  // Upload an audio chunk from the sample file
+  // Upload an audio chunk from the sample file, segmented into windows
   const uploadChunk = useCallback(async (callId: string) => {
     try {
-      // Fetch the sample audio file
-      const resp = await fetch(`/samples/${scenarioId}.wav`)
-      const audioBlob = await resp.blob()
-      const arrayBuffer = await audioBlob.arrayBuffer()
+      // Load audio buffer once, then slice into segments
+      if (!audioBufferRef.current) {
+        const resp = await fetch(`/samples/${scenarioId}.wav`)
+        const audioBlob = await resp.blob()
+        audioBufferRef.current = await audioBlob.arrayBuffer()
+        chunkOffsetRef.current = 0
+      }
 
-      const result = await inferenceClient.analyzeChunk(callId, arrayBuffer)
+      const buffer = audioBufferRef.current
+      const bytesPerSecond = 16000 * 2 // 16kHz, 16-bit mono
+      const chunkBytes = CHUNK_DURATION_S * bytesPerSecond
+      const startByte = chunkOffsetRef.current
+      const endByte = Math.min(startByte + chunkBytes, buffer.byteLength)
+
+      if (startByte >= buffer.byteLength) {
+        // Loop back to beginning for continuous streaming
+        chunkOffsetRef.current = 0
+        return
+      }
+
+      const chunk = buffer.slice(startByte, endByte)
+      chunkOffsetRef.current = endByte
+
+      const result = await inferenceClient.analyzeChunk(callId, chunk)
       setRiskScore(result.riskScore)
       setRiskScoreSmoothed(result.riskScoreSmoothed)
       setFactors(buildFactors(result))
