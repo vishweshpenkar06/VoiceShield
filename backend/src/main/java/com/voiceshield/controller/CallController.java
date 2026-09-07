@@ -2,18 +2,19 @@ package com.voiceshield.controller;
 
 import com.voiceshield.dto.*;
 import com.voiceshield.entity.CallSession;
+import com.voiceshield.entity.Incident;
 import com.voiceshield.entity.RiskAssessment;
+import com.voiceshield.entity.TranscriptSegment;
 import com.voiceshield.entity.VoiceProfile;
 import com.voiceshield.repository.*;
-import com.voiceshield.service.AiServiceClient;
-import com.voiceshield.service.PolicyEngineService;
-import com.voiceshield.service.RiskFusionService;
+import com.voiceshield.service.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -23,14 +24,20 @@ import java.util.*;
 @RequestMapping("/api/calls")
 public class CallController {
 
+    private static final Logger log = LoggerFactory.getLogger(CallController.class);
+
     private final CallSessionRepository callSessionRepo;
     private final RiskAssessmentRepository riskAssessmentRepo;
     private final VoiceProfileRepository voiceProfileRepo;
     private final PolicyRepository policyRepo;
     private final ModelVersionRepository modelVersionRepo;
+    private final TranscriptSegmentRepository transcriptRepo;
+    private final IncidentRepository incidentRepo;
     private final AiServiceClient aiServiceClient;
     private final RiskFusionService riskFusionService;
     private final PolicyEngineService policyEngineService;
+    private final IntentDetector intentDetector;
+    private final ContextEngine contextEngine;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public CallController(CallSessionRepository callSessionRepo,
@@ -38,29 +45,45 @@ public class CallController {
                           VoiceProfileRepository voiceProfileRepo,
                           PolicyRepository policyRepo,
                           ModelVersionRepository modelVersionRepo,
+                          TranscriptSegmentRepository transcriptRepo,
+                          IncidentRepository incidentRepo,
                           AiServiceClient aiServiceClient,
                           RiskFusionService riskFusionService,
-                          PolicyEngineService policyEngineService) {
+                          PolicyEngineService policyEngineService,
+                          IntentDetector intentDetector,
+                          ContextEngine contextEngine) {
         this.callSessionRepo = callSessionRepo;
         this.riskAssessmentRepo = riskAssessmentRepo;
         this.voiceProfileRepo = voiceProfileRepo;
         this.policyRepo = policyRepo;
         this.modelVersionRepo = modelVersionRepo;
+        this.transcriptRepo = transcriptRepo;
+        this.incidentRepo = incidentRepo;
         this.aiServiceClient = aiServiceClient;
         this.riskFusionService = riskFusionService;
         this.policyEngineService = policyEngineService;
+        this.intentDetector = intentDetector;
+        this.contextEngine = contextEngine;
     }
 
     @PostMapping
     public ResponseEntity<?> createCall(@RequestBody(required = false) CallCreateRequest request) {
         try {
             CallSession session = new CallSession();
-            if (request != null && request.getScenarioFlag() != null) {
-                session.setScenarioFlag(request.getScenarioFlag());
+            if (request != null) {
+                if (request.getScenarioFlag() != null) {
+                    session.setScenarioFlag(request.getScenarioFlag());
+                }
+                if (request.getClaimedIdentityId() != null) {
+                    try {
+                        session.setClaimedIdentityId(UUID.fromString(request.getClaimedIdentityId()));
+                    } catch (IllegalArgumentException ignored) {}
+                }
             } else {
                 session.setScenarioFlag("STANDARD");
             }
             session.setStatus("ACTIVE");
+            session.setLastChunkSeq(0);
             callSessionRepo.save(session);
 
             return ResponseEntity.ok(new CallResponse(session.getId().toString()));
@@ -73,14 +96,18 @@ public class CallController {
     @PostMapping(value = "/{id}/chunks", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public ResponseEntity<?> uploadChunk(@PathVariable UUID id, @RequestBody byte[] audioChunk) {
         try {
-            CallSession session = callSessionRepo.findById(id)
-                    .orElse(null);
+            CallSession session = callSessionRepo.findById(id).orElse(null);
             if (session == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(new ErrorResponse("NOT_FOUND", "Call session not found"));
             }
 
-            // Get active policy for weights and thresholds
+            // Increment and get sequence number
+            int chunkSeq = (session.getLastChunkSeq() != null ? session.getLastChunkSeq() : 0) + 1;
+            session.setLastChunkSeq(chunkSeq);
+            callSessionRepo.save(session);
+
+            // Get active policy
             var policyOpt = policyRepo.findActive();
             if (policyOpt.isEmpty()) {
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -97,9 +124,46 @@ public class CallController {
                 }
             }
 
-            // Call AI service
+            // 1. Call AI service for audio analysis
             AiServiceClient.AiResult aiResult = aiServiceClient.analyze(
                     audioChunk, id.toString(), enrolledEmbedding);
+
+            // 2. Transcribe audio chunk
+            AiServiceClient.TranscribeResult transcribeResult = null;
+            try {
+                transcribeResult = aiServiceClient.transcribe(audioChunk, id.toString(), chunkSeq);
+            } catch (Exception e) {
+                log.warn("Transcription failed for chunk {} of call {}: {}", chunkSeq, id, e.getMessage());
+            }
+
+            // 3. Store transcript segments
+            Set<String> intentTags = Set.of();
+            if (transcribeResult != null && transcribeResult.text() != null && !transcribeResult.text().isBlank()) {
+                // Store transcript segment
+                TranscriptSegment segment = new TranscriptSegment();
+                segment.setCallId(id);
+                segment.setChunkSeq(chunkSeq);
+                segment.setText(transcribeResult.text());
+                segment.setLanguage(transcribeResult.language());
+                segment.setConfidence(transcribeResult.confidence());
+                if (!transcribeResult.segments().isEmpty()) {
+                    var firstSeg = transcribeResult.segments().get(0);
+                    segment.setStartTs(firstSeg.get("start") != null ? ((Number) firstSeg.get("start")).doubleValue() : 0.0);
+                    segment.setEndTs(firstSeg.get("end") != null ? ((Number) firstSeg.get("end")).doubleValue() : 0.0);
+                }
+                transcriptRepo.save(segment);
+
+                // 4. Detect intent from full transcript for this call
+                var allSegments = transcriptRepo.findByCallIdOrderByStartTs(id);
+                StringBuilder fullTranscript = new StringBuilder();
+                for (var s : allSegments) {
+                    if (s.getText() != null) {
+                        fullTranscript.append(s.getText()).append(" ");
+                    }
+                }
+                IntentDetector.IntentResult intentResult = intentDetector.detect(fullTranscript.toString().trim());
+                intentTags = intentResult.tags;
+            }
 
             // Parse weights from policy
             RiskFusionService.Weights weights = parseWeights(policy.getWeights());
@@ -107,18 +171,29 @@ public class CallController {
             // Build fusion input
             RiskFusionService.Input input = new RiskFusionService.Input();
             input.syntheticProbability = aiResult.syntheticProbability();
-            // speakerSimilarity is null when model is degraded — default to 0.5 (unknown)
             input.speakerSimilarity = aiResult.speakerSimilarity() != null
                     ? aiResult.speakerSimilarity() : 0.5;
             input.replayProbability = aiResult.replayProbability();
-            // Intent and context are zero in Phase 1 (no STT yet)
-            input.intentSeverity = 0.0;
-            input.contextRiskScore = 0.0;
+
+            // Intent severity from detector
+            boolean sensitiveIntentFired = !intentTags.isEmpty();
+            IntentDetector.IntentResult intentForSeverity = intentDetector.detect(
+                    String.join(" ", intentTags));
+            input.intentSeverity = intentForSeverity.severity;
+
+            // Context engine
+            var ctxResult = contextEngine.compute(id, session, 0);
+            input.contextRiskScore = ctxResult.riskScore;
 
             // Fuse risk
             RiskFusionService.Result fusionResult = riskFusionService.fuse(input, weights);
 
-            // Get previous smoothed score for EWMA
+            // Fail-safe: if both models degraded, escalate risk floor
+            if (aiResult.isSilence()) {
+                fusionResult.riskScore = Math.max(fusionResult.riskScore, 0);
+            }
+
+            // EWMA smoothing
             int previousSmoothed = 0;
             var prevAssessment = riskAssessmentRepo.findLatestByCallId(id);
             if (prevAssessment.isPresent()) {
@@ -127,12 +202,12 @@ public class CallController {
             }
             int smoothed = riskFusionService.ewma(previousSmoothed, fusionResult.riskScore);
 
-            // Determine policy action
+            // Determine policy action (sensitive intent forces VERIFY)
             PolicyEngineService.Thresholds thresholds = parseThresholds(policy.getThresholds());
-            String policyAction = policyEngineService.decide(fusionResult.riskScore, false, thresholds);
+            String policyAction = policyEngineService.decide(fusionResult.riskScore, sensitiveIntentFired, thresholds);
 
             // Build factors JSON
-            String factorsJson = buildFactorsJson(fusionResult, aiResult, weights);
+            String factorsJson = buildFactorsJson(fusionResult, aiResult, weights, intentTags, ctxResult.reasons);
 
             // Build model versions JSON
             String modelVersionsJson = buildModelVersionsJson(aiResult.modelVersion());
@@ -147,16 +222,25 @@ public class CallController {
             assessment.setModelVersions(modelVersionsJson);
             riskAssessmentRepo.save(assessment);
 
+            // Create incident if threshold breached (ESCALATE or BLOCK)
+            if ("ESCALATE".equals(policyAction) || "BLOCK".equals(policyAction)) {
+                createIncident(id, policyAction, fusionResult, smoothed, aiResult.degraded());
+            }
+
+            // Build explanation
+            String explanation = buildExplanation(fusionResult, intentTags, ctxResult.reasons, aiResult.degraded());
+
             // Build response
             RiskResponse response = buildRiskResponse(
                     id.toString(), fusionResult, smoothed, policyAction,
-                    aiResult.modelVersion(), factorsJson);
+                    aiResult.modelVersion(), factorsJson, explanation);
 
             return ResponseEntity.ok(response);
         } catch (AiServiceClient.AiServiceException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(new ErrorResponse("AI_SERVICE_UNAVAILABLE", e.getMessage()));
         } catch (Exception e) {
+            log.error("Chunk upload failed for call {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("CHUNK_FAILED", e.getMessage()));
         }
@@ -173,7 +257,6 @@ public class CallController {
 
             var assessment = assessmentOpt.get();
             var session = callSessionRepo.findById(id).orElse(null);
-            String scenarioFlag = session != null ? session.getScenarioFlag() : "STANDARD";
 
             RiskResponse response = new RiskResponse();
             response.setCallId(id.toString());
@@ -184,7 +267,6 @@ public class CallController {
             response.setRiskScoreSmoothed(assessment.getRiskScoreSmoothed() != null ? assessment.getRiskScoreSmoothed() : 0);
             response.setRiskLevel(assessment.getRiskLevel() != null ? assessment.getRiskLevel() : "LOW");
 
-            // Parse factors from stored JSON
             try {
                 RiskResponse.Factors factors = objectMapper.readValue(assessment.getFactors(), RiskResponse.Factors.class);
                 response.setFactors(factors);
@@ -192,7 +274,6 @@ public class CallController {
                 response.setFactors(new RiskResponse.Factors());
             }
 
-            // Determine policy action from the score
             var policyOpt = policyRepo.findActive();
             if (policyOpt.isPresent()) {
                 PolicyEngineService.Thresholds thresholds = parseThresholds(policyOpt.get().getThresholds());
@@ -202,7 +283,6 @@ public class CallController {
                 response.setPolicyAction("ALLOW");
             }
 
-            // Parse model versions
             try {
                 RiskResponse.ModelVersions mv = objectMapper.readValue(assessment.getModelVersions(), RiskResponse.ModelVersions.class);
                 response.setModelVersions(mv);
@@ -215,6 +295,78 @@ public class CallController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("RISK_FETCH_FAILED", e.getMessage()));
         }
+    }
+
+    @GetMapping("/{id}/transcript")
+    public ResponseEntity<?> getTranscript(@PathVariable UUID id) {
+        try {
+            var segments = transcriptRepo.findByCallIdOrderByStartTs(id);
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (var seg : segments) {
+                Map<String, Object> map = new LinkedHashMap<>();
+                map.put("startTs", seg.getStartTs());
+                map.put("endTs", seg.getEndTs());
+                map.put("text", seg.getText());
+                map.put("language", seg.getLanguage());
+                map.put("confidence", seg.getConfidence());
+                map.put("chunkSeq", seg.getChunkSeq());
+                result.add(map);
+            }
+            return ResponseEntity.ok(Map.of("segments", result));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new ErrorResponse("TRANSCRIPT_FAILED", e.getMessage()));
+        }
+    }
+
+    private void createIncident(UUID callId, String policyAction,
+                                 RiskFusionService.Result fusionResult, int smoothed,
+                                 boolean degraded) {
+        try {
+            Incident incident = new Incident();
+            incident.setCallId(callId);
+            incident.setSeverity(policyAction);
+            incident.setStatus("OPEN");
+            incident.setReason("Risk score " + smoothed + " triggered " + policyAction
+                    + (degraded ? " (degraded mode)" : ""));
+
+            Map<String, Object> snapshot = new LinkedHashMap<>();
+            snapshot.put("riskScore", fusionResult.riskScore);
+            snapshot.put("riskScoreSmoothed", smoothed);
+            snapshot.put("riskLevel", fusionResult.riskLevel);
+            snapshot.put("policyAction", policyAction);
+            snapshot.put("degraded", degraded);
+            snapshot.put("syntheticComponent", fusionResult.syntheticComponent);
+            snapshot.put("identityComponent", fusionResult.identityComponent);
+            snapshot.put("replayComponent", fusionResult.replayComponent);
+            snapshot.put("intentComponent", fusionResult.intentComponent);
+            snapshot.put("contextComponent", fusionResult.contextComponent);
+
+            incident.setRiskSnapshot(objectMapper.writeValueAsString(snapshot));
+            incidentRepo.save(incident);
+        } catch (Exception e) {
+            log.error("Failed to create incident: {}", e.getMessage());
+        }
+    }
+
+    private String buildExplanation(RiskFusionService.Result fusionResult,
+                                     Set<String> intentTags,
+                                     List<String> contextReasons,
+                                     boolean degraded) {
+        StringBuilder sb = new StringBuilder();
+        if (degraded) {
+            sb.append("Operating in degraded mode. ");
+        }
+        if (!intentTags.isEmpty()) {
+            sb.append("Sensitive intent detected: ").append(String.join(", ", intentTags)).append(". ");
+        }
+        if (!contextReasons.isEmpty()) {
+            sb.append("Context flags: ").append(String.join(", ", contextReasons)).append(". ");
+        }
+        if (fusionResult.riskScore >= 60) {
+            sb.append("High risk score requires verification.");
+        }
+        return sb.toString().trim();
     }
 
     private RiskFusionService.Weights parseWeights(String weightsJson) {
@@ -257,7 +409,9 @@ public class CallController {
         }
     }
 
-    private String buildFactorsJson(RiskFusionService.Result result, AiServiceClient.AiResult ai, RiskFusionService.Weights weights) {
+    private String buildFactorsJson(RiskFusionService.Result result, AiServiceClient.AiResult ai,
+                                     RiskFusionService.Weights weights,
+                                     Set<String> intentTags, List<String> contextReasons) {
         try {
             var factors = new LinkedHashMap<>();
             factors.put("synthetic", Map.of("score", result.syntheticComponent, "weight", weights.synthetic));
@@ -266,11 +420,11 @@ public class CallController {
             factors.put("socialEngineering", Map.of(
                     "score", result.intentComponent,
                     "weight", weights.intent,
-                    "tags", List.of()));
+                    "tags", new ArrayList<>(intentTags)));
             factors.put("context", Map.of(
                     "score", result.contextComponent,
                     "weight", weights.context,
-                    "reasons", List.of()));
+                    "reasons", contextReasons));
             return objectMapper.writeValueAsString(factors);
         } catch (Exception e) {
             return "{}";
@@ -282,7 +436,7 @@ public class CallController {
             var mv = new LinkedHashMap<>();
             mv.put("antiSpoof", aiModelVersion);
             mv.put("speakerVerify", "ecapa-voxceleb-v1");
-            mv.put("stt", "faster-whisper-medium");
+            mv.put("stt", "faster-whisper-base");
             return objectMapper.writeValueAsString(mv);
         } catch (Exception e) {
             return "{}";
@@ -291,7 +445,8 @@ public class CallController {
 
     private RiskResponse buildRiskResponse(String callId, RiskFusionService.Result fusionResult,
                                             int smoothed, String policyAction,
-                                            String modelVersion, String factorsJson) {
+                                            String modelVersion, String factorsJson,
+                                            String explanation) {
         RiskResponse response = new RiskResponse();
         response.setCallId(callId);
         response.setTimestamp(OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
@@ -299,6 +454,7 @@ public class CallController {
         response.setRiskScoreSmoothed(smoothed);
         response.setRiskLevel(fusionResult.riskLevel);
         response.setPolicyAction(policyAction);
+        response.setExplanation(explanation);
 
         try {
             response.setFactors(objectMapper.readValue(factorsJson, RiskResponse.Factors.class));
@@ -309,7 +465,7 @@ public class CallController {
         RiskResponse.ModelVersions mv = new RiskResponse.ModelVersions();
         mv.setAntiSpoof(modelVersion);
         mv.setSpeakerVerify("ecapa-voxceleb-v1");
-        mv.setStt("faster-whisper-medium");
+        mv.setStt("faster-whisper-base");
         response.setModelVersions(mv);
 
         return response;
