@@ -1,12 +1,231 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buildIncident, deriveFactors, ewma, formatTime, policyFor, scenarios, sessionId, TICK_INTERVAL_MS, type Incident, type PolicyState, type ScenarioId } from '@/lib/simulation-engine'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { scenarios, MODEL_VERSIONS, type PolicyState, type ScenarioId, type Incident, type Factor, formatTime } from '@/lib/simulation-engine'
+import { inferenceClient, type InferenceResult } from '@/lib/inference-client'
+
+const POLL_INTERVAL_MS = 2000
+
 export function useVoiceShieldSession() {
- const [scenarioId,setScenarioId]=useState<ScenarioId>('urgent'); const [tick,setTick]=useState(0); const [running,setRunning]=useState(false); const [paused,setPaused]=useState(false); const [locked,setLocked]=useState(false); const [operatorId,setOperatorId]=useState('AK-042'); const [workflow,setWorkflow]=useState('HIGH-VALUE TRANSACTION'); const [ewmaScore,setEwmaScore]=useState(0); const [modal,setModal]=useState(false); const [modalMethod,setModalMethod]=useState<'CALLBACK'|'OTP'>('CALLBACK'); const [incidents,setIncidents]=useState<Incident[]>([]); const scenario=scenarios.find(s=>s.id===scenarioId)??scenarios[0]; const factors=useMemo(()=>deriveFactors(scenario,tick),[scenario,tick]); const raw=useMemo(()=>Math.round(factors.reduce((sum,f)=>sum+f.value*f.weight/100,0)),[factors]); const score=locked?100:running?ewmaScore:0; const policy:PolicyState=locked?'BLOCK':running?policyFor(score,workflow):'ALLOW'; const history=useMemo(()=>Array.from({length:28},(_,i)=>Math.max(4,Math.min(99,Math.round(raw+Math.sin(i*.8+tick)*8-i*.25)))),[raw,tick]); const addIncident=useCallback((next:Incident)=>setIncidents(old=>[next,...old]),[])
- useEffect(()=>{if(!running||paused||locked)return; const timer=window.setInterval(()=>{setTick(t=>t+1);setEwmaScore(s=>s===0?raw:ewma(s,raw))},TICK_INTERVAL_MS);return()=>window.clearInterval(timer)},[running,paused,locked,raw])
- useEffect(()=>{if(running&&score>=60&&!modal&&!locked){setModal(true);setPaused(true);addIncident(buildIncident('VERIFY','AUTO','PENDING','VERIFY'))}},[score,running,modal,locked,addIncident])
- const start=()=>{setRunning(true);setPaused(false);setLocked(false);setTick(0);setEwmaScore(scenario.seed);setIncidents([])}; const switchScenario=(id:ScenarioId)=>{setScenarioId(id);setTick(0);setEwmaScore(0);setRunning(false);setPaused(false);setLocked(false);setModal(false)}; const verify=(result:'PASS'|'FAIL')=>{const resolved=result==='PASS'?'ALLOW':'BLOCK';addIncident(buildIncident('VERIFY',modalMethod,result,resolved));setModal(false);if(result==='FAIL'){setLocked(true);setRunning(false)}else{setEwmaScore(Math.min(35,score));setPaused(false)}}
- return {scenario,scenarioId,switchScenario,tick,running,paused,locked,operatorId,setOperatorId,workflow,setWorkflow,factors,raw,score,policy,history,incidents,modal,modalMethod,setModal,setModalMethod,start,verify,pause:()=>setPaused(p=>!p),stop:()=>{setRunning(false);setPaused(false)},flag:()=>addIncident(buildIncident(policy,'AUTO','PENDING',policy))}
+  const [scenarioId, setScenarioId] = useState<ScenarioId>('urgent')
+  const [tick, setTick] = useState(0)
+  const [running, setRunning] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const [operatorId, setOperatorId] = useState('AK-042')
+  const [workflow, setWorkflow] = useState('HIGH-VALUE TRANSACTION')
+  const [modal, setModal] = useState(false)
+  const [modalMethod, setModalMethod] = useState<'CALLBACK' | 'OTP'>('CALLBACK')
+  const [incidents, setIncidents] = useState<Incident[]>([])
+
+  const callIdRef = useRef<string | null>(null)
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // Real risk state from backend
+  const [riskScore, setRiskScore] = useState(0)
+  const [riskScoreSmoothed, setRiskScoreSmoothed] = useState(0)
+  const [factors, setFactors] = useState<Factor[]>([])
+  const [policyAction, setPolicyAction] = useState<PolicyState>('ALLOW')
+  const [degraded, setDegraded] = useState(false)
+  const [explanation, setExplanation] = useState('')
+
+  const scenario = scenarios.find(s => s.id === scenarioId) ?? scenarios[0]
+  const raw = riskScore
+  const score = locked ? 100 : riskScoreSmoothed
+
+  // Build factor display from real backend data
+  const buildFactors = (result: InferenceResult): Factor[] => {
+    const f = result.factors
+    return [
+      { label: 'Synthetic Voice Risk', weight: 30, value: f.synthetic.score, note: 'spectral phase and neural artifact' },
+      { label: 'Speaker Identity Mismatch', weight: 25, value: f.identityMismatch.score, note: 'cross-session embedding divergence' },
+      { label: 'Replay Attack Score', weight: 15, value: f.replay.score, note: 'room response and liveness' },
+      { label: 'Social-Engineering Intent Severity', weight: 20, value: f.socialEngineering.score, note: 'urgency and financial language' },
+      { label: 'Context Risk Flag', weight: 10, value: f.context.score, note: 'origin and request history' },
+    ]
+  }
+
+  // Map policy action string to PolicyState type
+  const mapPolicyAction = (action: string): PolicyState => {
+    const upper = action.toUpperCase()
+    if (upper === 'ESCALATE' || upper === 'BLOCK') return 'BLOCK'
+    if (upper === 'VERIFY') return 'VERIFY'
+    if (upper === 'WARN') return 'WARN'
+    if (upper === 'MONITOR') return 'MONITOR'
+    return 'ALLOW'
+  }
+
+  const addIncident = useCallback((next: Incident) => setIncidents(old => [next, ...old]), [])
+
+  // Poll risk endpoint while running
+  const pollRisk = useCallback(async () => {
+    if (!callIdRef.current) return
+    try {
+      const result = await inferenceClient.getRisk(callIdRef.current)
+      setRiskScore(result.riskScore)
+      setRiskScoreSmoothed(result.riskScoreSmoothed)
+      setFactors(buildFactors(result))
+      const mapped = mapPolicyAction(result.policyAction)
+      setPolicyAction(mapped)
+      setExplanation(result.explanation || '')
+      setDegraded(false)
+    } catch (e) {
+      console.error('Risk poll failed:', e)
+      setDegraded(true)
+    }
+  }, [])
+
+  // Upload an audio chunk from the sample file
+  const uploadChunk = useCallback(async (callId: string) => {
+    try {
+      // Fetch the sample audio file
+      const resp = await fetch(`/samples/${scenarioId}.wav`)
+      const audioBlob = await resp.blob()
+      const arrayBuffer = await audioBlob.arrayBuffer()
+
+      const result = await inferenceClient.analyzeChunk(callId, arrayBuffer)
+      setRiskScore(result.riskScore)
+      setRiskScoreSmoothed(result.riskScoreSmoothed)
+      setFactors(buildFactors(result))
+      const mapped = mapPolicyAction(result.policyAction)
+      setPolicyAction(mapped)
+      setExplanation(result.explanation || '')
+      setDegraded(false)
+    } catch (e) {
+      console.error('Chunk upload failed:', e)
+      setDegraded(true)
+    }
+  }, [scenarioId])
+
+  // Start the session
+  const start = useCallback(async () => {
+    try {
+      const { callId } = await inferenceClient.createCall(scenarioId)
+      callIdRef.current = callId
+      setRunning(true)
+      setPaused(false)
+      setLocked(false)
+      setTick(0)
+      setRiskScore(0)
+      setRiskScoreSmoothed(0)
+      setDegraded(false)
+      setIncidents([])
+      setPolicyAction('ALLOW')
+      setFactors([])
+
+      // Upload first chunk immediately
+      await uploadChunk(callId)
+    } catch (e) {
+      console.error('Failed to create call:', e)
+    }
+  }, [scenarioId, uploadChunk])
+
+  // Poll timer effect
+  useEffect(() => {
+    if (!running || paused || locked || !callIdRef.current) {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+      return
+    }
+    pollTimerRef.current = setInterval(() => {
+      uploadChunk(callIdRef.current!)
+    }, POLL_INTERVAL_MS)
+    return () => {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+    }
+  }, [running, paused, locked, uploadChunk])
+
+  // Tick timer for session duration display
+  useEffect(() => {
+    if (!running || paused || locked) {
+      if (tickTimerRef.current) clearInterval(tickTimerRef.current)
+      return
+    }
+    tickTimerRef.current = setInterval(() => {
+      setTick(t => t + 1)
+    }, POLL_INTERVAL_MS)
+    return () => {
+      if (tickTimerRef.current) clearInterval(tickTimerRef.current)
+    }
+  }, [running, paused, locked])
+
+  // Auto-verify when score >= 60
+  useEffect(() => {
+    if (running && score >= 60 && !modal && !locked) {
+      setModal(true)
+      setPaused(true)
+      addIncident(buildIncidentFromPolicy('VERIFY', 'AUTO', 'PENDING', policyAction))
+    }
+  }, [score, running, modal, locked, policyAction, addIncident])
+
+  // Switch scenario
+  const switchScenario = (id: ScenarioId) => {
+    setScenarioId(id)
+    setTick(0)
+    setRiskScore(0)
+    setRiskScoreSmoothed(0)
+    setRunning(false)
+    setPaused(false)
+    setLocked(false)
+    setModal(false)
+    callIdRef.current = null
+    setDegraded(false)
+  }
+
+  // Verify action
+  const verify = (result: 'PASS' | 'FAIL') => {
+    const resolved = result === 'PASS' ? 'ALLOW' : 'BLOCK'
+    addIncident(buildIncidentFromPolicy('VERIFY', modalMethod, result, resolved))
+    setModal(false)
+    if (result === 'FAIL') {
+      setLocked(true)
+      setRunning(false)
+    } else {
+      setRiskScoreSmoothed(Math.min(35, score))
+      setPaused(false)
+    }
+  }
+
+  // Pause toggle
+  const pause = () => setPaused(p => !p)
+
+  // Stop
+  const stop = () => {
+    setRunning(false)
+    setPaused(false)
+    if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+    if (tickTimerRef.current) clearInterval(tickTimerRef.current)
+  }
+
+  // Flag
+  const flag = () => addIncident(buildIncidentFromPolicy(policyAction, 'AUTO', 'PENDING', policyAction))
+
+  return {
+    scenario, scenarioId, switchScenario,
+    tick, running, paused, locked,
+    operatorId, setOperatorId,
+    workflow, setWorkflow,
+    factors, raw, score, policy: policyAction,
+    history: [], // Will be populated by the UI from risk assessments
+    incidents, modal, modalMethod,
+    setModal, setModalMethod,
+    start, verify, pause, stop, flag,
+    degraded, explanation,
+  }
 }
-export type VoiceShieldSession=ReturnType<typeof useVoiceShieldSession>
-export { formatTime, sessionId }
+
+function buildIncidentFromPolicy(
+  trigger: string, method: Incident['method'], result: Incident['result'], resolved: string
+): Incident {
+  return {
+    id: `INC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    time: formatTime(),
+    trigger: resolved as PolicyState,
+    method,
+    result,
+    resolved: resolved as PolicyState,
+    models: MODEL_VERSIONS.join(' · '),
+  }
+}
+
+export type VoiceShieldSession = ReturnType<typeof useVoiceShieldSession>
+export { formatTime }

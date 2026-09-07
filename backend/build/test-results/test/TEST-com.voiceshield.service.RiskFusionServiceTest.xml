@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.voiceshield.service.RiskFusionServiceTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-09-07T14:28:49.712Z" hostname="PENKAR" time="0.008">
+<testsuite name="com.voiceshield.service.RiskFusionServiceTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-09-07T14:40:25.093Z" hostname="PENKAR" time="0.009">
   <properties/>
-  <testcase name="workedExample_exactMasterplanResult()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.003"/>
-  <testcase name="criticalScore_escalates()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
+  <testcase name="workedExample_exactMasterplanResult()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.002"/>
+  <testcase name="criticalScore_escalates()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.002"/>
   <testcase name="clampedToZero()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
   <testcase name="clampedToHundred()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.0"/>
   <testcase name="riskLevelBoundaries()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.002"/>

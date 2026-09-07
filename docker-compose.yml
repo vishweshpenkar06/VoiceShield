@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: voiceshield
+      POSTGRES_USER: vs
+      POSTGRES_PASSWORD: vs
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  ai-service:
+    build: ./ai-service
+    ports:
+      - "8001:8001"
+    depends_on:
+      - postgres
+
+  backend:
+    build: ./backend
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - ai-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/voiceshield
+      SPRING_DATASOURCE_USERNAME: vs
+      SPRING_DATASOURCE_PASSWORD: vs
+      AI_SERVICE_BASE_URL: http://ai-service:8001
+
+  frontend:
+    build: .
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+
+volumes:
+  pgdata:
