@@ -1,0 +1,92 @@
+package com.voiceshield.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
+
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Map;
+
+@Component
+public class AiServiceClient {
+
+    private static final Logger log = LoggerFactory.getLogger(AiServiceClient.class);
+    private final WebClient webClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public AiServiceClient(@Value("${ai-service.base-url}") String baseUrl) {
+        ConnectionProvider provider = ConnectionProvider.builder("ai-service")
+                .maxConnections(10)
+                .maxIdleTime(Duration.ofSeconds(20))
+                .maxLifeTime(Duration.ofSeconds(60))
+                .pendingAcquireTimeout(Duration.ofSeconds(5))
+                .build();
+
+        HttpClient httpClient = HttpClient.create(provider)
+                .responseTimeout(Duration.ofSeconds(5));
+
+        this.webClient = WebClient.builder()
+                .baseUrl(baseUrl)
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+    }
+
+    public AiResult analyze(byte[] audioChunk, String sessionId, double[] enrolledEmbedding) {
+        String audioBase64 = Base64.getEncoder().encodeToString(audioChunk);
+
+        Map<String, Object> body = Map.of(
+                "audio_base64", audioBase64,
+                "session_id", sessionId,
+                "enrolled_embedding", enrolledEmbedding != null ? enrolledEmbedding : new double[0]
+        );
+
+        try {
+            JsonNode response = webClient.post()
+                    .uri("/analyze")
+                    .bodyValue(body)
+                    .retrieve()
+                    .bodyToMono(JsonNode.class)
+                    .block(Duration.ofSeconds(7));
+
+            if (response == null) {
+                throw new AiServiceException("Empty response from AI service");
+            }
+
+            return new AiResult(
+                    response.path("synthetic_probability").asDouble(),
+                    response.path("speaker_similarity").asDouble(),
+                    response.path("replay_probability").asDouble(),
+                    response.path("confidence").asDouble(),
+                    response.path("model_version").asText("unknown"),
+                    response.path("is_silence").asBoolean(false),
+                    objectMapper.treeToValue(response.path("prosody_features"), Map.class)
+            );
+        } catch (Exception e) {
+            log.error("AI service call failed for session {}: {}", sessionId, e.getMessage());
+            throw new AiServiceException("AI service unavailable: " + e.getMessage(), e);
+        }
+    }
+
+    public record AiResult(
+            double syntheticProbability,
+            double speakerSimilarity,
+            double replayProbability,
+            double confidence,
+            String modelVersion,
+            boolean isSilence,
+            Map<String, Object> prosodyFeatures
+    ) {}
+
+    public static class AiServiceException extends RuntimeException {
+        public AiServiceException(String message) { super(message); }
+        public AiServiceException(String message, Throwable cause) { super(message, cause); }
+    }
+}
