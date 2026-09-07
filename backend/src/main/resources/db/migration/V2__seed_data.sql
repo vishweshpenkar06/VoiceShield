@@ -21,7 +21,7 @@ INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
 INSERT INTO users (id, email, password_hash, role, created_at) VALUES (
   'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
   'operator@voiceshield.local',
-  '$2b$12$2aXO3yKCqFY3yBvHDP.d8u0MyJTKSPdMlg5nwclgOo.ACmjOG78rC',
+  '$2b$12$0Xd7pILBy.eHaixznl8eaeD6ALiCDfQFiw9ULTDWzXfV67kCgIspC',
   'operator',
   now()
 );
