@@ -36,6 +36,9 @@ public class CallSession {
     @Column(name = "ended_at")
     private OffsetDateTime endedAt;
 
+    @Column(name = "last_chunk_seq")
+    private Integer lastChunkSeq = 0;
+
     public CallSession() {}
 
     public CallSession(UUID operatorId, String scenarioFlag) {
@@ -62,4 +65,6 @@ public class CallSession {
     public void setStartedAt(OffsetDateTime t) { this.startedAt = t; }
     public OffsetDateTime getEndedAt() { return endedAt; }
     public void setEndedAt(OffsetDateTime t) { this.endedAt = t; }
+    public Integer getLastChunkSeq() { return lastChunkSeq; }
+    public void setLastChunkSeq(Integer s) { this.lastChunkSeq = s; }
 }

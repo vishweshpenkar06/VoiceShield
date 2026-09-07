@@ -26,6 +26,9 @@ public class TranscriptSegment {
 
     private Double confidence;
 
+    @Column(name = "chunk_seq")
+    private Integer chunkSeq;
+
     public TranscriptSegment() {}
 
     public UUID getId() { return id; }
@@ -42,4 +45,6 @@ public class TranscriptSegment {
     public void setLanguage(String l) { this.language = l; }
     public Double getConfidence() { return confidence; }
     public void setConfidence(Double c) { this.confidence = c; }
+    public Integer getChunkSeq() { return chunkSeq; }
+    public void setChunkSeq(Integer s) { this.chunkSeq = s; }
 }
