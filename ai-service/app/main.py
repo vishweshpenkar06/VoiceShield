@@ -103,3 +103,28 @@ async def embed(req: EmbedRequest):
         confidence=result["confidence"],
         degraded=result["degraded"],
     )
+
+
+@app.post("/transcribe", response_model=TranscribeResponse)
+async def transcribe(req: TranscribeRequest):
+    """Transcribe an audio chunk using faster-whisper STT."""
+    if not req.audio_base64:
+        raise HTTPException(status_code=400, detail="audio_base64 is required")
+
+    try:
+        from .pipeline import decode_audio_b64
+        audio = decode_audio_b64(req.audio_base64)
+        result = stt.transcribe(audio)
+    except Exception as e:
+        logger.exception("Transcription failed for session %s", req.session_id)
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
+
+    degraded = not stt.is_model_available()
+
+    return TranscribeResponse(
+        text=result.text,
+        language=result.language,
+        confidence=result.confidence,
+        segments=[TranscribeSegment(**s) for s in result.segments],
+        degraded=degraded,
+    )
