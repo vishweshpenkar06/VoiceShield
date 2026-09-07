@@ -131,6 +131,61 @@ public class AiServiceClient {
             boolean degraded
     ) {}
 
+    public record TranscribeResult(
+            String text,
+            String language,
+            double confidence,
+            List<Map<String, Object>> segments,
+            boolean degraded
+    ) {}
+
+    public TranscribeResult transcribe(byte[] audioChunk, String sessionId, int chunkSeq) {
+        String audioBase64 = Base64.getEncoder().encodeToString(audioChunk);
+
+        Map<String, Object> body = Map.of(
+                "audio_base64", audioBase64,
+                "session_id", sessionId,
+                "chunk_seq", chunkSeq
+        );
+
+        try {
+            JsonNode response = webClient.post()
+                    .uri("/transcribe")
+                    .bodyValue(body)
+                    .retrieve()
+                    .bodyToMono(JsonNode.class)
+                    .block(Duration.ofSeconds(15));
+
+            if (response == null) {
+                throw new AiServiceException("Empty response from AI /transcribe endpoint");
+            }
+
+            boolean degraded = response.path("degraded").asBoolean(false);
+
+            List<Map<String, Object>> segments = new ArrayList<>();
+            JsonNode segsNode = response.path("segments");
+            if (segsNode.isArray()) {
+                for (JsonNode seg : segsNode) {
+                    Map<String, Object> segMap = objectMapper.convertValue(seg, Map.class);
+                    segments.add(segMap);
+                }
+            }
+
+            return new TranscribeResult(
+                    response.path("text").asText(""),
+                    response.path("language").asText("en"),
+                    response.path("confidence").asDouble(0.0),
+                    segments,
+                    degraded
+            );
+        } catch (AiServiceException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("AI /transcribe call failed for session {}: {}", sessionId, e.getMessage());
+            throw new AiServiceException("AI /transcribe unavailable: " + e.getMessage(), e);
+        }
+    }
+
     public static class AiServiceException extends RuntimeException {
         public AiServiceException(String message) { super(message); }
         public AiServiceException(String message, Throwable cause) { super(message, cause); }
