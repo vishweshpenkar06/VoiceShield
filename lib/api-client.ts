@@ -1,5 +1,16 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
+// Token stored in module scope (in-memory, not localStorage)
+let authToken: string | null = null;
+
+export function setAuthToken(token: string | null) {
+  authToken = token;
+}
+
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
 export class ApiError extends Error {
   code: string;
   constructor(code: string, message: string) {
@@ -11,12 +22,25 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path}`;
+  const headers: Record<string, string> = {
+    ...options?.headers as Record<string, string>,
+  };
+
+  // Don't set Content-Type for FormData or octet-stream
+  if (!(options?.body instanceof FormData) &&
+      !headers['Content-Type'] &&
+      !headers['content-type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  // Attach auth token if available
+  if (authToken) {
+    headers['Authorization'] = `Bearer ${authToken}`;
+  }
+
   const res = await fetch(url, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
+    headers,
   });
 
   const body = await res.json();
@@ -24,6 +48,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!res.ok) {
     const code = body?.error?.code || 'UNKNOWN_ERROR';
     const message = body?.error?.message || `HTTP ${res.status}`;
+
+    // If 401, clear token
+    if (res.status === 401) {
+      authToken = null;
+    }
+
     throw new ApiError(code, message);
   }
 
@@ -31,6 +61,19 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Auth
+  login: (email: string, password: string) =>
+    request<{ token: string; refreshToken: string; user: { email: string; role: string } }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  refresh: (refreshToken: string) =>
+    request<{ token: string }>('/api/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    }),
+
   // Calls
   createCall: (scenarioFlag?: string) =>
     request<{ callId: string }>('/api/calls', {
@@ -56,8 +99,24 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // Voice Profiles
+  getVoiceProfiles: () =>
+    request<VoiceProfileResponse[]>('/api/voice-profiles'),
+
+  createVoiceProfile: (identityName: string, audio: File) => {
+    const formData = new FormData();
+    formData.append('identityName', identityName);
+    formData.append('audio', audio);
+    return request<VoiceProfileResponse>('/api/voice-profiles', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
   // Health
-  getHealth: () => request<{ status: string; model_version: string }>('/api/health'),
+  getHealth: () => request<{ status: string; model_version: string }>('/health'),
+  getAiHealth: () => request<AiHealthResponse>('/api/health/ai-service'),
+  getModelVersions: () => request<ModelVersionResponse[]>('/api/health/models'),
 };
 
 export interface RiskResponse {
@@ -88,4 +147,26 @@ export interface PolicyResponse {
   weights: Record<string, number>;
   thresholds: Record<string, number>;
   isActive: boolean;
+}
+
+export interface VoiceProfileResponse {
+  id: string;
+  identityName: string;
+  createdAt: string;
+}
+
+export interface AiHealthResponse {
+  status: string;
+  latencyMs: number;
+  degraded: boolean;
+}
+
+export interface ModelVersionResponse {
+  id: string;
+  name: string;
+  task: string;
+  version: string;
+  checkpointRef: string;
+  evalMetrics: Record<string, unknown>;
+  calibratedAt: string;
 }

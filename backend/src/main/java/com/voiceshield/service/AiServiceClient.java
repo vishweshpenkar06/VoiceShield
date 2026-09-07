@@ -39,6 +39,44 @@ public class AiServiceClient {
                 .build();
     }
 
+    public double[] extractEmbedding(String audioBase64) {
+        Map<String, Object> body = Map.of("audio_base64", audioBase64);
+
+        try {
+            JsonNode response = webClient.post()
+                    .uri("/embed")
+                    .bodyValue(body)
+                    .retrieve()
+                    .bodyToMono(JsonNode.class)
+                    .block(Duration.ofSeconds(10));
+
+            if (response == null) {
+                throw new AiServiceException("Empty response from AI /embed endpoint");
+            }
+
+            boolean degraded = response.path("degraded").asBoolean(false);
+            if (degraded) {
+                log.warn("AI service /embed reported degraded mode");
+            }
+
+            JsonNode embeddingNode = response.path("embedding");
+            if (!embeddingNode.isArray()) {
+                throw new AiServiceException("Missing or invalid embedding in /embed response");
+            }
+
+            double[] embedding = new double[embeddingNode.size()];
+            for (int i = 0; i < embeddingNode.size(); i++) {
+                embedding[i] = embeddingNode.get(i).asDouble();
+            }
+            return embedding;
+        } catch (AiServiceException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("AI /embed call failed: {}", e.getMessage());
+            throw new AiServiceException("AI /embed unavailable: " + e.getMessage(), e);
+        }
+    }
+
     public AiResult analyze(byte[] audioChunk, String sessionId, double[] enrolledEmbedding) {
         String audioBase64 = Base64.getEncoder().encodeToString(audioChunk);
 
