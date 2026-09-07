@@ -12,17 +12,24 @@ with wave.open(buf, "wb") as wf:
     wf.writeframes(struct.pack("<" + "h" * len(samples), *samples))
 audio_b64 = base64.b64encode(buf.getvalue()).decode()
 
+client = httpx.Client(timeout=60.0)
+
+# Test /health
+resp0 = client.get("http://localhost:8001/health")
+print("=== /health ===")
+print(json.dumps(resp0.json(), indent=2))
+
 # Test /analyze
-resp1 = httpx.post("http://localhost:8001/analyze", json={"audio_base64": audio_b64, "session_id": "test-1"})
-print("=== /analyze ===")
+print("\n=== /analyze ===")
+resp1 = client.post("http://localhost:8001/analyze", json={"audio_base64": audio_b64, "session_id": "test-1"})
 print("status:", resp1.status_code)
 r1 = resp1.json()
 print("degraded:", r1.get("degraded"))
 print("synthetic_probability:", r1.get("synthetic_probability"))
 
 # Test /transcribe
-resp2 = httpx.post("http://localhost:8001/transcribe", json={"audio_base64": audio_b64, "session_id": "test-1", "chunk_seq": 1})
 print("\n=== /transcribe ===")
+resp2 = client.post("http://localhost:8001/transcribe", json={"audio_base64": audio_b64, "session_id": "test-1", "chunk_seq": 1})
 print("status:", resp2.status_code)
 r2 = resp2.json()
 print("text:", repr(r2.get("text")))
