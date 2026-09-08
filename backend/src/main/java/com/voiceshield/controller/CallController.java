@@ -254,6 +254,12 @@ public class CallController {
             // Create incident if threshold breached (ESCALATE or BLOCK)
             if ("ESCALATE".equals(policyAction) || "BLOCK".equals(policyAction)) {
                 createIncident(id, policyAction, fusionResult, smoothed, aiResult.degraded());
+                // Broadcast alert via WebSocket
+                webSocketService.broadcastAlert(id, Map.of(
+                        "policyAction", policyAction,
+                        "riskScore", fusionResult.riskScore,
+                        "riskScoreSmoothed", smoothed,
+                        "degraded", aiResult.degraded()));
             }
 
             // Build explanation
