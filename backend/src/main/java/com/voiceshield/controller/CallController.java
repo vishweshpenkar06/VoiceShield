@@ -542,6 +542,8 @@ public class CallController {
         assessment.setFactors(factorsJson);
         assessment.setModelVersions("{\"degraded\":true}");
         riskAssessmentRepo.save(assessment);
+        auditLog(null, "RISK_ASSESSED_DEGRADED", "call:" + callId,
+                "score=" + fusionResult.riskScore + " action=VERIFY degraded=true", callId);
 
         // Create incident on degraded VERIFY
         createIncident(callId, "VERIFY", fusionResult, smoothed, true);
