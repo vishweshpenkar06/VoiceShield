@@ -1,6 +1,7 @@
 package com.voiceshield.controller;
 
 import com.voiceshield.dto.*;
+import com.voiceshield.entity.AuditEvent;
 import com.voiceshield.entity.CallSession;
 import com.voiceshield.entity.Incident;
 import com.voiceshield.entity.RiskAssessment;
@@ -33,6 +34,7 @@ public class CallController {
     private final ModelVersionRepository modelVersionRepo;
     private final TranscriptSegmentRepository transcriptRepo;
     private final IncidentRepository incidentRepo;
+    private final AuditEventRepository auditEventRepo;
     private final AiServiceClient aiServiceClient;
     private final RiskFusionService riskFusionService;
     private final PolicyEngineService policyEngineService;
@@ -47,6 +49,7 @@ public class CallController {
                           ModelVersionRepository modelVersionRepo,
                           TranscriptSegmentRepository transcriptRepo,
                           IncidentRepository incidentRepo,
+                          AuditEventRepository auditEventRepo,
                           AiServiceClient aiServiceClient,
                           RiskFusionService riskFusionService,
                           PolicyEngineService policyEngineService,
@@ -59,6 +62,7 @@ public class CallController {
         this.modelVersionRepo = modelVersionRepo;
         this.transcriptRepo = transcriptRepo;
         this.incidentRepo = incidentRepo;
+        this.auditEventRepo = auditEventRepo;
         this.aiServiceClient = aiServiceClient;
         this.riskFusionService = riskFusionService;
         this.policyEngineService = policyEngineService;
