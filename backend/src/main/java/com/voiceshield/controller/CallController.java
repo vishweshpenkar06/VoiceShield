@@ -483,8 +483,9 @@ public class CallController {
         return response;
     }
 
-    private ResponseEntity<?> buildDegradedResponse(UUID callId, CallSession session, int chunkSeq) {
+    private ResponseEntity<?> buildDegradedResponse(UUID callId, int chunkSeq) {
         // Build a fully degraded assessment when AI service is completely unreachable
+        CallSession session = callSessionRepo.findById(callId).orElse(null);
         RiskFusionService.Input input = new RiskFusionService.Input();
         input.syntheticProbability = 0.5;
         input.speakerSimilarity = null;
