@@ -3,7 +3,9 @@ package com.voiceshield.controller;
 import com.voiceshield.dto.PolicyResponse;
 import com.voiceshield.dto.PolicyUpdateRequest;
 import com.voiceshield.dto.ErrorResponse;
+import com.voiceshield.entity.AuditEvent;
 import com.voiceshield.entity.Policy;
+import com.voiceshield.repository.AuditEventRepository;
 import com.voiceshield.repository.PolicyRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
@@ -19,10 +21,12 @@ import java.util.UUID;
 public class PolicyController {
 
     private final PolicyRepository policyRepo;
+    private final AuditEventRepository auditEventRepo;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public PolicyController(PolicyRepository policyRepo) {
+    public PolicyController(PolicyRepository policyRepo, AuditEventRepository auditEventRepo) {
         this.policyRepo = policyRepo;
+        this.auditEventRepo = auditEventRepo;
     }
 
     @GetMapping
@@ -59,6 +63,10 @@ public class PolicyController {
             newPolicy.setWeights(objectMapper.writeValueAsString(request.getWeights()));
             newPolicy.setThresholds(objectMapper.writeValueAsString(request.getThresholds()));
             policyRepo.save(newPolicy);
+
+            // Audit the policy change
+            auditEventRepo.save(new AuditEvent(null, "POLICY_UPDATED",
+                    "policy:" + newPolicy.getId(), "version=" + nextVersion, null));
 
             return ResponseEntity.ok(toResponse(newPolicy));
         } catch (Exception e) {
