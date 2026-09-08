@@ -117,6 +117,24 @@ export const api = {
   getHealth: () => request<{ status: string; model_version: string }>('/health'),
   getAiHealth: () => request<AiHealthResponse>('/api/health/ai-service'),
   getModelVersions: () => request<ModelVersionResponse[]>('/api/health/models'),
+
+  // Incidents
+  getIncidents: (status?: string, severity?: string) => {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    if (severity) params.set('severity', severity);
+    const qs = params.toString();
+    return request<{ incidents: IncidentResponse[]; total: number }>(
+      `/api/incidents${qs ? '?' + qs : ''}`
+    );
+  },
+  getIncident: (id: string) =>
+    request<IncidentDetailResponse>(`/api/incidents/${id}`),
+  resolveIncident: (id: string, resolution: string) =>
+    request<{ id: string; status: string; resolution: string }>(
+      `/api/incidents/${id}/resolve`,
+      { method: 'PUT', body: JSON.stringify({ resolution }) }
+    ),
 };
 
 export interface RiskResponse {
@@ -169,4 +187,31 @@ export interface ModelVersionResponse {
   checkpointRef: string;
   evalMetrics: Record<string, unknown>;
   calibratedAt: string;
+}
+
+export interface IncidentResponse {
+  id: string;
+  callId: string;
+  severity: string;
+  status: string;
+  reason: string;
+  resolution: string | null;
+  createdAt: string;
+}
+
+export interface IncidentDetailResponse extends IncidentResponse {
+  riskSnapshot: {
+    riskScore: number;
+    riskScoreSmoothed: number;
+    riskLevel: string;
+    policyAction: string;
+    degraded: boolean;
+  };
+  auditTrail: {
+    id: string;
+    action: string;
+    resource: string;
+    result: string;
+    ts: string;
+  }[];
 }
