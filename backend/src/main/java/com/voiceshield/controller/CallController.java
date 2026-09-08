@@ -40,6 +40,7 @@ public class CallController {
     private final PolicyEngineService policyEngineService;
     private final IntentDetector intentDetector;
     private final ContextEngine contextEngine;
+    private final WebSocketService webSocketService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public CallController(CallSessionRepository callSessionRepo,
@@ -54,7 +55,8 @@ public class CallController {
                           RiskFusionService riskFusionService,
                           PolicyEngineService policyEngineService,
                           IntentDetector intentDetector,
-                          ContextEngine contextEngine) {
+                          ContextEngine contextEngine,
+                          WebSocketService webSocketService) {
         this.callSessionRepo = callSessionRepo;
         this.riskAssessmentRepo = riskAssessmentRepo;
         this.voiceProfileRepo = voiceProfileRepo;
@@ -68,6 +70,7 @@ public class CallController {
         this.policyEngineService = policyEngineService;
         this.intentDetector = intentDetector;
         this.contextEngine = contextEngine;
+        this.webSocketService = webSocketService;
     }
 
     @PostMapping
@@ -158,6 +161,13 @@ public class CallController {
                 }
                 transcriptRepo.save(segment);
 
+                // Broadcast transcript via WebSocket
+                webSocketService.broadcastTranscript(id, Map.of(
+                        "chunkSeq", chunkSeq,
+                        "text", transcribeResult.text(),
+                        "language", transcribeResult.language(),
+                        "confidence", transcribeResult.confidence()));
+
                 // 4. Detect intent from full transcript for this call
                 var allSegments = transcriptRepo.findByCallIdOrderByStartTs(id);
                 StringBuilder fullTranscript = new StringBuilder();
@@ -232,6 +242,14 @@ public class CallController {
             riskAssessmentRepo.save(assessment);
             auditLog(null, "RISK_ASSESSED", "call:" + id,
                     "score=" + fusionResult.riskScore + " action=" + policyAction, id);
+
+            // Broadcast risk via WebSocket
+            webSocketService.broadcastRisk(id, Map.of(
+                    "riskScore", fusionResult.riskScore,
+                    "riskScoreSmoothed", smoothed,
+                    "riskLevel", fusionResult.riskLevel,
+                    "policyAction", policyAction,
+                    "degraded", aiResult.degraded()));
 
             // Create incident if threshold breached (ESCALATE or BLOCK)
             if ("ESCALATE".equals(policyAction) || "BLOCK".equals(policyAction)) {
