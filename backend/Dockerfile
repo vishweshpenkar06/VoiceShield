@@ -6,6 +6,10 @@ COPY build.gradle settings.gradle ./
 COPY src src
 RUN chmod +x gradlew && ./gradlew bootJar --no-daemon
 
+FROM builder AS tester
+WORKDIR /app
+RUN ./gradlew test --no-daemon
+
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 COPY --from=builder /app/build/libs/*.jar app.jar
