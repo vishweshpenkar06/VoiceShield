@@ -205,6 +205,11 @@ public class CallController {
             PolicyEngineService.Thresholds thresholds = parseThresholds(policy.getThresholds());
             String policyAction = policyEngineService.decide(fusionResult.riskScore, sensitiveIntentFired, thresholds);
 
+            // Force VERIFY when AI is degraded — degraded AI can never produce a clean pass
+            if (aiResult.degraded()) {
+                policyAction = "VERIFY";
+            }
+
             // Build factors JSON
             String factorsJson = buildFactorsJson(fusionResult, aiResult, weights, intentTags, ctxResult.reasons);
 
