@@ -207,7 +207,7 @@ export function useVoiceShieldSession() {
     }
     tickTimerRef.current = setInterval(() => {
       setTick(t => t + 1)
-    }, POLL_INTERVAL_MS)
+    }, 3000)
     return () => {
       if (tickTimerRef.current) clearInterval(tickTimerRef.current)
     }
