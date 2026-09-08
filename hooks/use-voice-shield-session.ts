@@ -224,6 +224,7 @@ export function useVoiceShieldSession() {
 
   // Switch scenario
   const switchScenario = (id: ScenarioId) => {
+    if (wsUnsubRef.current) { wsUnsubRef.current(); wsUnsubRef.current = null }
     setScenarioId(id)
     setTick(0)
     setRiskScore(0)
@@ -259,7 +260,7 @@ export function useVoiceShieldSession() {
   const stop = () => {
     setRunning(false)
     setPaused(false)
-    if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+    if (wsUnsubRef.current) { wsUnsubRef.current(); wsUnsubRef.current = null }
     if (tickTimerRef.current) clearInterval(tickTimerRef.current)
   }
 
