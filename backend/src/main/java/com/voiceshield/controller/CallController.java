@@ -569,8 +569,22 @@ public class CallController {
         auditLog(null, "RISK_ASSESSED_DEGRADED", "call:" + callId,
                 "score=" + fusionResult.riskScore + " action=VERIFY degraded=true", callId);
 
+        // Broadcast degraded risk via WebSocket
+        webSocketService.broadcastRisk(callId, Map.of(
+                "riskScore", fusionResult.riskScore,
+                "riskScoreSmoothed", smoothed,
+                "riskLevel", fusionResult.riskLevel,
+                "policyAction", "VERIFY",
+                "degraded", true));
+
         // Create incident on degraded VERIFY
         createIncident(callId, "VERIFY", fusionResult, smoothed, true);
+        // Broadcast alert via WebSocket
+        webSocketService.broadcastAlert(callId, Map.of(
+                "policyAction", "VERIFY",
+                "riskScore", fusionResult.riskScore,
+                "riskScoreSmoothed", smoothed,
+                "degraded", true));
 
         // Build response
         RiskResponse response = new RiskResponse();
