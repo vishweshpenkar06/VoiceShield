@@ -241,8 +241,16 @@ public class CallController {
 
             return ResponseEntity.ok(response);
         } catch (AiServiceClient.AiServiceException e) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(new ErrorResponse("AI_SERVICE_UNAVAILABLE", e.getMessage()));
+            // AI service completely unreachable — produce degraded assessment, not 503.
+            // The fail-safe must hold even when the AI container is dead.
+            log.warn("AI service unreachable for call {}, producing degraded assessment: {}", id, e.getMessage());
+            try {
+                return buildDegradedResponse(id, session, chunkSeq);
+            } catch (Exception ex) {
+                log.error("Failed to build degraded response for call {}: {}", id, ex.getMessage(), ex);
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(new ErrorResponse("DEGRADED_FAILED", ex.getMessage()));
+            }
         } catch (Exception e) {
             log.error("Chunk upload failed for call {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -473,5 +481,77 @@ public class CallController {
         response.setModelVersions(mv);
 
         return response;
+    }
+
+    private ResponseEntity<?> buildDegradedResponse(UUID callId, CallSession session, int chunkSeq) {
+        // Build a fully degraded assessment when AI service is completely unreachable
+        RiskFusionService.Input input = new RiskFusionService.Input();
+        input.syntheticProbability = 0.5;
+        input.speakerSimilarity = null;
+        input.replayProbability = 0.5;
+        input.intentSeverity = 0.0;
+        input.contextRiskScore = 0.0;
+
+        var policyOpt = policyRepo.findActive();
+        RiskFusionService.Weights weights = parseWeights(policyOpt.map(p -> p.getWeights()).orElse("{}"));
+        RiskFusionService.Result fusionResult = riskFusionService.fuse(input, weights);
+
+        // EWMA smoothing
+        int previousSmoothed = 0;
+        var prevAssessment = riskAssessmentRepo.findLatestByCallId(callId);
+        if (prevAssessment.isPresent()) {
+            previousSmoothed = prevAssessment.get().getRiskScoreSmoothed() != null
+                    ? prevAssessment.get().getRiskScoreSmoothed() : 0;
+        }
+        int smoothed = riskFusionService.ewma(previousSmoothed, fusionResult.riskScore);
+
+        // Force VERIFY — degraded AI can never produce a clean pass
+        String policyAction = "VERIFY";
+
+        // Build factors JSON
+        Map<String, Object> factors = new LinkedHashMap<>();
+        factors.put("synthetic", Map.of("score", fusionResult.syntheticComponent, "weight", weights.synthetic));
+        factors.put("identityMismatch", Map.of("score", fusionResult.identityComponent, "weight", weights.identity));
+        factors.put("replay", Map.of("score", fusionResult.replayComponent, "weight", weights.replay));
+        factors.put("socialEngineering", Map.of("score", 0, "weight", weights.intent, "tags", List.of()));
+        factors.put("context", Map.of("score", 0, "weight", weights.context, "reasons", List.of()));
+        String factorsJson = buildFactorsJson(fusionResult, null, weights, Set.of(), List.of());
+
+        // Persist degraded assessment
+        RiskAssessment assessment = new RiskAssessment();
+        assessment.setCallId(callId);
+        assessment.setRiskScore(fusionResult.riskScore);
+        assessment.setRiskScoreSmoothed(smoothed);
+        assessment.setRiskLevel(fusionResult.riskLevel);
+        assessment.setFactors(factorsJson);
+        assessment.setModelVersions("{\"degraded\":true}");
+        riskAssessmentRepo.save(assessment);
+
+        // Create incident on degraded VERIFY
+        createIncident(callId, "VERIFY", fusionResult, smoothed, true);
+
+        // Build response
+        RiskResponse response = new RiskResponse();
+        response.setCallId(callId.toString());
+        response.setTimestamp(OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        response.setRiskScore(fusionResult.riskScore);
+        response.setRiskScoreSmoothed(smoothed);
+        response.setRiskLevel(fusionResult.riskLevel);
+        response.setPolicyAction(policyAction);
+        response.setExplanation("AI service unreachable — operating in degraded fail-safe mode. All assessments forced to VERIFY.");
+
+        try {
+            response.setFactors(objectMapper.readValue(factorsJson, RiskResponse.Factors.class));
+        } catch (Exception e) {
+            response.setFactors(new RiskResponse.Factors());
+        }
+
+        RiskResponse.ModelVersions mv = new RiskResponse.ModelVersions();
+        mv.setAntiSpoof("degraded");
+        mv.setSpeakerVerify("degraded");
+        mv.setStt("degraded");
+        response.setModelVersions(mv);
+
+        return ResponseEntity.ok(response);
     }
 }
