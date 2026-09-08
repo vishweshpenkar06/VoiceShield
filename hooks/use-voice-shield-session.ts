@@ -19,10 +19,10 @@ export function useVoiceShieldSession() {
   const [incidents, setIncidents] = useState<Incident[]>([])
 
   const callIdRef = useRef<string | null>(null)
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const audioBufferRef = useRef<ArrayBuffer | null>(null)
   const chunkOffsetRef = useRef<number>(0)
+  const wsUnsubRef = useRef<(() => void) | null>(null)
 
   // Real risk state from backend
   const [riskScore, setRiskScore] = useState(0)
@@ -118,9 +118,48 @@ export function useVoiceShieldSession() {
     }
   }, [scenarioId])
 
+  // WebSocket risk handler
+  const onRiskMessage = useCallback((data: {
+    riskScore: number;
+    riskScoreSmoothed: number;
+    riskLevel: string;
+    policyAction: string;
+    degraded: boolean;
+  }) => {
+    setRiskScore(data.riskScore)
+    setRiskScoreSmoothed(data.riskScoreSmoothed)
+    setDegraded(data.degraded)
+    const mapped = mapPolicyAction(data.policyAction)
+    setPolicyAction(mapped)
+  }, [])
+
+  // WebSocket transcript handler
+  const onTranscriptMessage = useCallback((_data: {
+    chunkSeq: number;
+    text: string;
+    language: string;
+    confidence: number;
+  }) => {
+    // Transcript segments are available via getTranscript() if needed
+  }, [])
+
+  // WebSocket alert handler
+  const onAlertMessage = useCallback((data: {
+    policyAction: string;
+    riskScore: number;
+    riskScoreSmoothed: number;
+    degraded: boolean;
+  }) => {
+    const mapped = mapPolicyAction(data.policyAction)
+    if (mapped === 'BLOCK' || mapped === 'VERIFY') {
+      addIncident(buildIncidentFromPolicy(data.policyAction, 'AUTO', 'PENDING', mapped))
+    }
+  }, [addIncident])
+
   // Start the session
   const start = useCallback(async () => {
     try {
+      connectWs()
       const { callId } = await inferenceClient.createCall(scenarioId)
       callIdRef.current = callId
       setRunning(true)
@@ -136,24 +175,27 @@ export function useVoiceShieldSession() {
       audioBufferRef.current = null
       chunkOffsetRef.current = 0
 
+      // Subscribe to WebSocket topics for this call
+      if (wsUnsubRef.current) wsUnsubRef.current()
+      wsUnsubRef.current = subscribeToCall(callId, onRiskMessage, onTranscriptMessage, onAlertMessage)
+
       // Upload first chunk immediately
       await uploadChunk(callId)
     } catch (e) {
       console.error('Failed to create call:', e)
     }
-  }, [scenarioId, uploadChunk])
+  }, [scenarioId, uploadChunk, onRiskMessage, onTranscriptMessage, onAlertMessage])
 
-  // Poll timer effect
+  // Chunk upload timer (risk updates arrive via WebSocket, no polling needed)
   useEffect(() => {
     if (!running || paused || locked || !callIdRef.current) {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
       return
     }
-    pollTimerRef.current = setInterval(() => {
+    const timer = setInterval(() => {
       uploadChunk(callIdRef.current!)
-    }, POLL_INTERVAL_MS)
+    }, 3000)
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+      clearInterval(timer)
     }
   }, [running, paused, locked, uploadChunk])
 
