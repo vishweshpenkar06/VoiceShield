@@ -76,11 +76,10 @@ class SpeakerVerifier:
         """Compute cosine similarity between audio and enrolled embedding.
 
         Returns a value between 0 (no match) and 1 (exact match).
-        Returns None if the model is not available.
-        If no enrolled embedding is provided, returns 0.5 (unknown).
+        Returns None if the model is not available or no enrolled embedding is provided.
         """
         if enrolled_embedding is None or len(enrolled_embedding) != self.embedding_dim:
-            return 0.5
+            return None
         if not self.is_model_available():
             return None
         input_emb = self.extract_embedding(audio)

@@ -7,7 +7,7 @@ public class RiskFusionService {
 
     public static class Input {
         public double syntheticProbability;
-        public double speakerSimilarity;
+        public Double speakerSimilarity;
         public double replayProbability;
         public double intentSeverity;
         public double contextRiskScore;
@@ -45,10 +45,19 @@ public class RiskFusionService {
 
     public Result fuse(Input input, Weights weights) {
         int syntheticComponent = (int) Math.round(input.syntheticProbability * 100);
-        int identityComponent = (int) Math.round((1.0 - input.speakerSimilarity) * 100);
         int replayComponent = (int) Math.round(input.replayProbability * 100);
         int intentComponent = (int) Math.round(input.intentSeverity * 100);
         int contextComponent = (int) Math.round(input.contextRiskScore * 100);
+
+        // When speaker similarity is unknown (degraded AI or no enrollment),
+        // assume 50% mismatch as conservative floor — never a clean pass.
+        boolean degradedIdentity = input.speakerSimilarity == null;
+        int identityComponent;
+        if (degradedIdentity) {
+            identityComponent = 50;
+        } else {
+            identityComponent = (int) Math.round((1.0 - input.speakerSimilarity) * 100);
+        }
 
         double riskRaw = weights.synthetic * syntheticComponent
                 + weights.identity * identityComponent

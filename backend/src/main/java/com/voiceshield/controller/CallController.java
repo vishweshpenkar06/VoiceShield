@@ -171,8 +171,7 @@ public class CallController {
             // Build fusion input
             RiskFusionService.Input input = new RiskFusionService.Input();
             input.syntheticProbability = aiResult.syntheticProbability();
-            input.speakerSimilarity = aiResult.speakerSimilarity() != null
-                    ? aiResult.speakerSimilarity() : 0.5;
+            input.speakerSimilarity = aiResult.speakerSimilarity();
             input.replayProbability = aiResult.replayProbability();
 
             // Intent severity from detector
