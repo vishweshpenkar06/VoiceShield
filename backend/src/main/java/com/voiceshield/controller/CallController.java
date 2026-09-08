@@ -245,7 +245,7 @@ public class CallController {
             // The fail-safe must hold even when the AI container is dead.
             log.warn("AI service unreachable for call {}, producing degraded assessment: {}", id, e.getMessage());
             try {
-                return buildDegradedResponse(id, session, chunkSeq);
+                return buildDegradedResponse(id, chunkSeq);
             } catch (Exception ex) {
                 log.error("Failed to build degraded response for call {}: {}", id, ex.getMessage(), ex);
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
