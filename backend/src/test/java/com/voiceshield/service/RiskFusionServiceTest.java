@@ -178,4 +178,46 @@ class RiskFusionServiceTest {
         w.context = 0.10;
         return w;
     }
+
+    @Test
+    void degraded_noSpeakerSimilarity_forcesIdentityFloor() {
+        RiskFusionService.Input input = new RiskFusionService.Input();
+        input.syntheticProbability = 0.10;
+        input.speakerSimilarity = null;  // degraded — no enrolled embedding
+        input.replayProbability = 0.10;
+        input.intentSeverity = 0.0;
+        input.contextRiskScore = 0.0;
+
+        RiskFusionService.Weights weights = defaultWeights();
+
+        RiskFusionService.Result result = service.fuse(input, weights);
+
+        // identityComponent should be 50 (conservative floor), not 0 or 100
+        assertEquals(50, result.identityComponent,
+                "Degraded mode must use identity floor of 50, not fabricate a value");
+        // Risk score must be non-zero: at least w.identity * 50 = 0.25 * 50 = 12.5
+        assertTrue(result.riskScore >= 12,
+                "Degraded AI must not produce a clean pass score; got " + result.riskScore);
+    }
+
+    @Test
+    void degraded_withHighSynthetic_cannotPass() {
+        RiskFusionService.Input input = new RiskFusionService.Input();
+        input.syntheticProbability = 0.85;
+        input.speakerSimilarity = null;  // degraded
+        input.replayProbability = 0.0;
+        input.intentSeverity = 0.0;
+        input.contextRiskScore = 0.0;
+
+        RiskFusionService.Weights weights = defaultWeights();
+
+        RiskFusionService.Result result = service.fuse(input, weights);
+
+        // identityComponent = 50, syntheticComponent = 85
+        // risk_raw = 0.30*85 + 0.25*50 + 0.15*0 + 0.20*0 + 0.10*0 = 25.5 + 12.5 = 38
+        assertEquals(50, result.identityComponent);
+        assertEquals(85, result.syntheticComponent);
+        assertTrue(result.riskScore >= 30,
+                "Degraded + high synthetic must not pass; got " + result.riskScore);
+    }
 }
