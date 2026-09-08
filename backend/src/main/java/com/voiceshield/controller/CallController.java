@@ -89,6 +89,7 @@ public class CallController {
             session.setStatus("ACTIVE");
             session.setLastChunkSeq(0);
             callSessionRepo.save(session);
+            auditLog(null, "CALL_CREATED", "call:" + session.getId(), "SUCCESS", session.getId());
 
             return ResponseEntity.ok(new CallResponse(session.getId().toString()));
         } catch (Exception e) {
@@ -229,6 +230,8 @@ public class CallController {
             assessment.setFactors(factorsJson);
             assessment.setModelVersions(modelVersionsJson);
             riskAssessmentRepo.save(assessment);
+            auditLog(null, "RISK_ASSESSED", "call:" + id,
+                    "score=" + fusionResult.riskScore + " action=" + policyAction, id);
 
             // Create incident if threshold breached (ESCALATE or BLOCK)
             if ("ESCALATE".equals(policyAction) || "BLOCK".equals(policyAction)) {
@@ -332,6 +335,15 @@ public class CallController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("TRANSCRIPT_FAILED", e.getMessage()));
+        }
+    }
+
+    private void auditLog(UUID actorId, String action, String resource, String result, UUID callId) {
+        try {
+            AuditEvent event = new AuditEvent(actorId, action, resource, result, callId);
+            auditEventRepo.save(event);
+        } catch (Exception e) {
+            log.warn("Failed to write audit event: {}", e.getMessage());
         }
     }
 
