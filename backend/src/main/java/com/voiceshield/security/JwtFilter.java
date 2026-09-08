@@ -37,7 +37,8 @@ public class JwtFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        if (PERMIT_ALL_PATHS.contains(request.getRequestURI())) {
+        String uri = request.getRequestURI();
+        if (PERMIT_ALL_PATHS.contains(uri) || uri.startsWith("/ws")) {
             filterChain.doFilter(request, response);
             return;
         }
