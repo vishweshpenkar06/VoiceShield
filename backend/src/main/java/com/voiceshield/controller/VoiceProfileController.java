@@ -1,7 +1,9 @@
 package com.voiceshield.controller;
 
 import com.voiceshield.dto.ErrorResponse;
+import com.voiceshield.entity.AuditEvent;
 import com.voiceshield.entity.VoiceProfile;
+import com.voiceshield.repository.AuditEventRepository;
 import com.voiceshield.repository.VoiceProfileRepository;
 import com.voiceshield.service.AiServiceClient;
 import com.voiceshield.service.VoiceProfileService;
@@ -23,11 +25,14 @@ public class VoiceProfileController {
 
     private final VoiceProfileService voiceProfileService;
     private final VoiceProfileRepository voiceProfileRepo;
+    private final AuditEventRepository auditEventRepo;
 
     public VoiceProfileController(VoiceProfileService voiceProfileService,
-                                   VoiceProfileRepository voiceProfileRepo) {
+                                   VoiceProfileRepository voiceProfileRepo,
+                                   AuditEventRepository auditEventRepo) {
         this.voiceProfileService = voiceProfileService;
         this.voiceProfileRepo = voiceProfileRepo;
+        this.auditEventRepo = auditEventRepo;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -53,6 +58,10 @@ public class VoiceProfileController {
             profile.setEmbedding(embedding);
             profile.setEmbeddingModelVersion("ecapa-voxceleb-v1");
             voiceProfileRepo.save(profile);
+
+            // Audit the enrollment
+            auditEventRepo.save(new AuditEvent(null, "VOICE_PROFILE_CREATED",
+                    "profile:" + profile.getId(), "name=" + identityName, null));
 
             Map<String, Object> response = new HashMap<>();
             response.put("id", profile.getId().toString());
