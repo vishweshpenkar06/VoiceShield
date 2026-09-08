@@ -245,7 +245,7 @@ public class CallController {
             // The fail-safe must hold even when the AI container is dead.
             log.warn("AI service unreachable for call {}, producing degraded assessment: {}", id, e.getMessage());
             try {
-                return buildDegradedResponse(id, chunkSeq);
+                return buildDegradedResponse(id);
             } catch (Exception ex) {
                 log.error("Failed to build degraded response for call {}: {}", id, ex.getMessage(), ex);
                 return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -483,9 +483,8 @@ public class CallController {
         return response;
     }
 
-    private ResponseEntity<?> buildDegradedResponse(UUID callId, int chunkSeq) {
+    private ResponseEntity<?> buildDegradedResponse(UUID callId) {
         // Build a fully degraded assessment when AI service is completely unreachable
-        CallSession session = callSessionRepo.findById(callId).orElse(null);
         RiskFusionService.Input input = new RiskFusionService.Input();
         input.syntheticProbability = 0.5;
         input.speakerSimilarity = null;
