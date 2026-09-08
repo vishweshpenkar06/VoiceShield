@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.voiceshield.service.RiskFusionServiceTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-09-07T16:43:51.722Z" hostname="PENKAR" time="0.02">
+<testsuite name="com.voiceshield.service.RiskFusionServiceTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-09-08T16:09:26.481Z" hostname="PENKAR" time="0.008">
   <properties/>
-  <testcase name="workedExample_exactMasterplanResult()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.003"/>
-  <testcase name="criticalScore_escalates()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.002"/>
-  <testcase name="clampedToZero()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
+  <testcase name="workedExample_exactMasterplanResult()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.002"/>
+  <testcase name="criticalScore_escalates()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
+  <testcase name="degraded_withHighSynthetic_cannotPass()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
+  <testcase name="clampedToZero()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.0"/>
   <testcase name="clampedToHundred()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
-  <testcase name="riskLevelBoundaries()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.006"/>
+  <testcase name="degraded_noSpeakerSimilarity_forcesIdentityFloor()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.0"/>
+  <testcase name="riskLevelBoundaries()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.002"/>
   <testcase name="lowRisk_allows()" classname="com.voiceshield.service.RiskFusionServiceTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
