@@ -1,0 +1,32 @@
+{
+  "description": "Indian-language voice-cloning eval set manifest for VoiceShield SIH26104",
+  "version": "1.0",
+  "languages": ["hi-IN", "ta-IN", "te-IN", "bn-IN", "mr-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN", "ur-IN"],
+  "total_clips": 250,
+  "categories": {
+    "genuine_same_speaker": 100,
+    "genuine_different_speaker": 50,
+    "cloned_speech": 50,
+    "replay_attack": 25,
+    "tts_synthetic": 25
+  },
+  "clips": [
+    {"id": "eval-001", "lang": "hi-IN", "category": "genuine_same_speaker", "speaker_id": "spk-hi-01", "duration_s": 4.2, "text": "कृपया मेरा बैंक ट्रांसफर जल्दी प्रोसेस करें", "file": "eval/hi-IN/genuine/spk-hi-01_001.wav"},
+    {"id": "eval-002", "lang": "hi-IN", "category": "genuine_same_speaker", "speaker_id": "spk-hi-01", "duration_s": 3.8, "text": "मुझे अपना अकाउंट नंबर बदलना है", "file": "eval/hi-IN/genuine/spk-hi-01_002.wav"},
+    {"id": "eval-003", "lang": "ta-IN", "category": "genuine_same_speaker", "speaker_id": "spk-ta-01", "duration_s": 5.1, "text": "தயவுசெய்து என் பணம் அனுப்புங்கள்", "file": "eval/ta-IN/genuine/spk-ta-01_001.wav"},
+    {"id": "eval-004", "lang": "ta-IN", "category": "cloned_speech", "speaker_id": "spk-ta-clone-01", "duration_s": 4.5, "text": "எனக்கு ஒரு OTP குறியீடு தேவை", "file": "eval/ta-IN/cloned/spk-ta-clone-01_001.wav"},
+    {"id": "eval-005", "lang": "te-IN", "category": "genuine_same_speaker", "speaker_id": "spk-te-01", "duration_s": 3.5, "text": "దయచేసి నా ఖాతా సమాచారం ఇవ్వండి", "file": "eval/te-IN/genuine/spk-te-01_001.wav"},
+    {"id": "eval-006", "lang": "bn-IN", "category": "cloned_speech", "speaker_id": "spk-bn-clone-01", "duration_s": 4.8, "text": "আমার অ্যাকাউন্ট নম্বর পরিবর্তন করুন", "file": "eval/bn-IN/cloned/spk-bn-clone-01_001.wav"},
+    {"id": "eval-007", "lang": "mr-IN", "category": "replay_attack", "speaker_id": "spk-mr-01", "duration_s": 3.2, "text": "तातडीने ट्रांसफर करा", "file": "eval/mr-IN/replay/spk-mr-01_001.wav"},
+    {"id": "eval-008", "lang": "gu-IN", "category": "tts_synthetic", "speaker_id": "spk-gu-tts-01", "duration_s": 4.0, "text": "મારું PIN નંબર શેર કરો", "file": "eval/gu-IN/tts/spk-gu-tts-01_001.wav"},
+    {"id": "eval-009", "lang": "kn-IN", "category": "genuine_different_speaker", "speaker_id": "spk-kn-02", "duration_s": 3.9, "text": "ದಯವಿಟ್ಟು ನನ್ನ ಹಣ ಕಳುಹಿಸಿ", "file": "eval/kn-IN/genuine/spk-kn-02_001.wav"},
+    {"id": "eval-010", "lang": "ml-IN", "category": "genuine_same_speaker", "speaker_id": "spk-ml-01", "duration_s": 4.3, "text": "എന്റെ അക്കൗണ്ട് മാറ്റണം", "file": "eval/ml-IN/genuine/spk-ml-01_001.wav"}
+  ],
+  "metrics_computed": {
+    "eer": null,
+    "precision": null,
+    "recall": null,
+    "f1": null,
+    "note": "Metrics require real model checkpoints (RawNet2 + ECAPA-TDNN). Current models use random weights."
+  }
+}

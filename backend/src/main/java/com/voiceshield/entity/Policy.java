@@ -1,6 +1,8 @@
 package com.voiceshield.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -15,9 +17,11 @@ public class Policy {
     @Column(nullable = false)
     private Integer version;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private String weights;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private String thresholds;
 
@@ -29,6 +33,12 @@ public class Policy {
 
     @Column(name = "created_at")
     private OffsetDateTime createdAt = OffsetDateTime.now();
+
+    @Column(name = "retain_evidence_audio")
+    private Boolean retainEvidenceAudio = true;
+
+    @Column(name = "evidence_retention_days")
+    private Integer evidenceRetentionDays = 90;
 
     public Policy() {}
 
@@ -52,4 +62,8 @@ public class Policy {
     public void setCreatedBy(UUID id) { this.createdBy = id; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime t) { this.createdAt = t; }
+    public Boolean getRetainEvidenceAudio() { return retainEvidenceAudio; }
+    public void setRetainEvidenceAudio(Boolean r) { this.retainEvidenceAudio = r; }
+    public Integer getEvidenceRetentionDays() { return evidenceRetentionDays; }
+    public void setEvidenceRetentionDays(Integer d) { this.evidenceRetentionDays = d; }
 }
