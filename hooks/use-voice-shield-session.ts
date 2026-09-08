@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { scenarios, MODEL_VERSIONS, type PolicyState, type ScenarioId, type Incident, type Factor, formatTime } from '@/lib/simulation-engine'
 import { inferenceClient, type InferenceResult } from '@/lib/inference-client'
+import { connectWs, subscribeToCall } from '@/lib/ws-client'
 
-const POLL_INTERVAL_MS = 3000
 const CHUNK_DURATION_S = 3
 
 export function useVoiceShieldSession() {
