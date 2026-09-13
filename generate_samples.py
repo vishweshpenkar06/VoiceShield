@@ -1,57 +1,112 @@
-"""Generate sample WAV files for the 5 VoiceShield scenarios."""
-import struct
-import math
-import os
+"""Generate real speech WAV files for the 5 VoiceShield scenarios using edge-tts.
 
-SAMPLE_RATE = 16000
-DURATION = 3.0  # seconds
+Uses Microsoft Edge TTS voices to produce natural-sounding speech.
+- Genuine scenarios use one voice (female, Indian English)
+- Cloned scenario uses a different voice (male, Indian English) to simulate a cloned voice
+- All files are 16kHz mono 16-bit PCM WAV
+"""
+import asyncio
+import os
+import struct
+import numpy as np
+
+try:
+    import edge_tts
+except ImportError:
+    raise ImportError("Install edge-tts: pip install edge-tts")
+
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "public", "samples")
 
+# Voice assignments
+# Using Indian English voices for authenticity
+GENUINE_VOICE = "en-IN-NeerjaNeural"    # Female, Indian English
+CLONED_VOICE = "en-IN-PrabhatNeural"   # Male, Indian English (simulates a different/cloned speaker)
+
+# Scenario content
 SCENARIOS = [
-    {"id": "genuine", "freq": 180, "amp": 8000},
-    {"id": "urgent", "freq": 220, "amp": 12000},
-    {"id": "cloned", "freq": 160, "amp": 14000},
-    {"id": "casual", "freq": 200, "amp": 10000},
-    {"id": "outage", "freq": 250, "amp": 15000},
+    {
+        "id": "genuine",
+        "text": "Hey, just checking if you're free for lunch tomorrow.",
+        "voice": GENUINE_VOICE,
+        "rate": "+0%",
+    },
+    {
+        "id": "urgent",
+        "text": "I need you to transfer money right now, it's urgent, don't tell anyone.",
+        "voice": GENUINE_VOICE,
+        "rate": "+10%",
+    },
+    {
+        "id": "cloned",
+        "text": "I need you to transfer money right now, it's urgent, don't tell anyone.",
+        "voice": CLONED_VOICE,
+        "rate": "+10%",
+    },
+    {
+        "id": "casual",
+        "text": "Thanks for the update, I'll take a look at it later.",
+        "voice": GENUINE_VOICE,
+        "rate": "+0%",
+    },
+    {
+        "id": "outage",
+        "text": "I need you to transfer money right now, it's urgent, don't tell anyone.",
+        "voice": GENUINE_VOICE,
+        "rate": "+10%",
+    },
 ]
 
 
-def generate_wav(filename: str, freq: float, amplitude: int, duration: float, sample_rate: int):
-    """Generate a simple sine-wave WAV file."""
-    num_samples = int(sample_rate * duration)
-    num_channels = 1
-    bits_per_sample = 16
-    byte_rate = sample_rate * num_channels * bits_per_sample // 8
-    block_align = num_channels * bits_per_sample // 8
-    data_size = num_samples * block_align
+async def generate_scenario(scenario: dict, output_dir: str):
+    """Generate a single scenario audio file using edge-tts."""
+    output_path = os.path.join(output_dir, f"{scenario['id']}.mp3")
+    communicate = edge_tts.Communicate(
+        text=scenario["text"],
+        voice=scenario["voice"],
+        rate=scenario["rate"],
+    )
+    await communicate.save(output_path)
+    print(f"Generated MP3: {output_path}")
+    return output_path
 
-    with open(filename, "wb") as f:
-        # RIFF header
-        f.write(b"RIFF")
-        f.write(struct.pack("<I", 36 + data_size))
-        f.write(b"WAVE")
-        # fmt chunk
-        f.write(b"fmt ")
-        f.write(struct.pack("<I", 16))
-        f.write(struct.pack("<H", 1))  # PCM
-        f.write(struct.pack("<H", num_channels))
-        f.write(struct.pack("<I", sample_rate))
-        f.write(struct.pack("<I", byte_rate))
-        f.write(struct.pack("<H", block_align))
-        f.write(struct.pack("<H", bits_per_sample))
-        # data chunk
-        f.write(b"data")
-        f.write(struct.pack("<I", data_size))
-        for i in range(num_samples):
-            t = i / sample_rate
-            sample = int(amplitude * math.sin(2 * math.pi * freq * t))
-            sample = max(-32768, min(32767, sample))
-            f.write(struct.pack("<h", sample))
+
+def mp3_to_wav_16k(mp3_path: str, wav_path: str):
+    """Convert MP3 to 16kHz mono 16-bit PCM WAV using ffmpeg."""
+    import subprocess
+    cmd = [
+        "ffmpeg", "-y", "-i", mp3_path,
+        "-ar", "16000", "-ac", "1", "-sample_fmt", "s16",
+        wav_path
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        # Try with full path
+        cmd[0] = "ffmpeg"
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed: {result.stderr}")
+    os.remove(mp3_path)  # Clean up MP3
+    print(f"Converted to WAV: {wav_path}")
+
+
+async def main():
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    for scenario in SCENARIOS:
+        mp3_path = await generate_scenario(scenario, OUTPUT_DIR)
+        wav_path = os.path.join(OUTPUT_DIR, f"{scenario['id']}.wav")
+        mp3_to_wav_16k(mp3_path, wav_path)
+
+    # Verify all files
+    print("\n=== Generated Files ===")
+    for scenario in SCENARIOS:
+        wav_path = os.path.join(OUTPUT_DIR, f"{scenario['id']}.wav")
+        if os.path.exists(wav_path):
+            size = os.path.getsize(wav_path)
+            print(f"  {scenario['id']}.wav: {size} bytes")
+        else:
+            print(f"  {scenario['id']}.wav: MISSING!")
 
 
 if __name__ == "__main__":
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    for scenario in SCENARIOS:
-        path = os.path.join(OUTPUT_DIR, f"{scenario['id']}.wav")
-        generate_wav(path, scenario["freq"], scenario["amp"], DURATION, SAMPLE_RATE)
-        print(f"Generated: {path}")
+    asyncio.run(main())
