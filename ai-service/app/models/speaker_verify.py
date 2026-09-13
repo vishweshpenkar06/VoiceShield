@@ -30,7 +30,7 @@ class SpeakerVerifier:
         if self._loaded:
             return
         try:
-            from speechbrain.inference.speaker import EncoderClassifier
+            from speechbrain.pretrained import EncoderClassifier
 
             self.model = EncoderClassifier.from_hparams(
                 source="speechbrain/spkrec-ecapa-voxceleb",
@@ -39,7 +39,9 @@ class SpeakerVerifier:
             )
             self._loaded = True
             self.degraded = False
-            logger.info("ECAPA-TDNN speaker verification model loaded successfully")
+            logger.info(
+                "checkpoint loaded: ECAPA-TDNN from speechbrain/spkrec-ecapa-voxceleb (192-dim embeddings)"
+            )
         except Exception as e:
             self._loaded = True
             self.degraded = True

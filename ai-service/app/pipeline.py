@@ -106,7 +106,11 @@ def analyze_chunk(
 
     # 2. Anti-spoof
     anti_spoof = get_anti_spoof()
-    synthetic_prob, confidence = anti_spoof.predict(audio)
+    try:
+        synthetic_prob, confidence = anti_spoof.predict(audio)
+    except RuntimeError:
+        synthetic_prob, confidence = 0.0, 0.3
+        degraded = True
     if anti_spoof.degraded:
         degraded = True
 

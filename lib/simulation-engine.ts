@@ -10,7 +10,7 @@
 
 export const TICK_INTERVAL_MS = 2000
 export const EWMA_ALPHA = 0.4
-export const MODEL_VERSIONS = ['rawnet2-v1.0', 'ecapa-voxceleb-v1', 'faster-whisper-medium'] as const
+export const MODEL_VERSIONS = ['aasist-l-v1', 'ecapa-voxceleb-v1', 'faster-whisper-medium'] as const
 
 export type PolicyState = 'ALLOW' | 'MONITOR' | 'WARN' | 'VERIFY' | 'BLOCK'
 export type ScenarioId = 'genuine' | 'urgent' | 'cloned' | 'casual' | 'outage'
