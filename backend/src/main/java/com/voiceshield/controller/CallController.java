@@ -191,9 +191,8 @@ public class CallController {
 
             // Intent severity from detector
             boolean sensitiveIntentFired = !intentTags.isEmpty();
-            IntentDetector.IntentResult intentForSeverity = intentDetector.detect(
-                    String.join(" ", intentTags));
-            input.intentSeverity = intentForSeverity.severity;
+            double intentSeverity = Math.min(1.0, intentTags.size() * 0.25);
+            input.intentSeverity = intentSeverity;
 
             // Context engine
             var ctxResult = contextEngine.compute(id, session, 0);
