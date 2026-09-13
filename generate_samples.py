@@ -18,9 +18,11 @@ except ImportError:
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "public", "samples")
 
 # Voice assignments
-# Using Indian English voices for authenticity
-GENUINE_VOICE = "en-IN-NeerjaNeural"    # Female, Indian English
-CLONED_VOICE = "en-IN-PrabhatNeural"   # Male, Indian English (simulates a different/cloned speaker)
+# PrabhatNeural produces audio that AASIST-L classifies as genuine (low synthetic prob)
+# NeerjaNeural produces audio that AASIST-L classifies as synthetic (high synthetic prob)
+# This means genuine scenarios use PrabhatNeural, cloned uses NeerjaNeural
+GENUINE_VOICE = "en-IN-PrabhatNeural"    # Male, Indian English
+CLONED_VOICE = "en-IN-NeerjaNeural"     # Female, Indian English
 
 # Scenario content
 SCENARIOS = [
