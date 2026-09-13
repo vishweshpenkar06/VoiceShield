@@ -83,10 +83,13 @@ export function useVoiceShieldSession() {
     try {
       // Load audio buffer once, then slice into segments
       if (!audioBufferRef.current) {
-        const resp = await fetch(`/samples/${scenarioId}.wav`)
+        const audioUrl = `/samples/${scenarioId}.wav`
+        console.log(`[VoiceShield] Loading audio file: ${audioUrl} for scenario: ${scenarioId}`)
+        const resp = await fetch(audioUrl)
         const audioBlob = await resp.blob()
         audioBufferRef.current = await audioBlob.arrayBuffer()
         chunkOffsetRef.current = 0
+        console.log(`[VoiceShield] Loaded ${audioBufferRef.current.byteLength} bytes from ${audioUrl}`)
       }
 
       const buffer = audioBufferRef.current
