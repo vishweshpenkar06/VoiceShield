@@ -84,7 +84,7 @@ class HtrgGraphAttentionLayer(nn.Module):
         if master is None:
             master = torch.mean(x, dim=1, keepdim=True)
         x = self.input_drop(x)
-        # attention map
+        # attention map (before projection, x is in_dim)
         nb = x.size(1)
         x_exp = x.unsqueeze(2).expand(-1, -1, nb, -1)
         x_mirror = x_exp.transpose(1, 2)
@@ -97,16 +97,7 @@ class HtrgGraphAttentionLayer(nn.Module):
         att_board[:, num_type1:, :num_type1, :] = torch.matmul(att_map[:, num_type1:, :num_type1, :], self.att_weight12)
         att_map = att_board / self.temp
         att_map = F.softmax(att_map, dim=-2)
-        # project
-        x1_out = self.proj_with_att(torch.matmul(att_map.squeeze(-1), x))
-        x2_out = self.proj_without_att(x)
-        x = x1_out + x2_out
-        org_size = x.size()
-        x = x.view(-1, org_size[-1])
-        x = self.bn(x)
-        x = x.view(org_size)
-        x = self.act(x)
-        # master update
+        # master update BEFORE projection (x is still in_dim here)
         att_map_m = x * master
         att_map_m = torch.tanh(self.att_projM(att_map_m))
         att_map_m = torch.matmul(att_map_m, self.att_weightM)
@@ -115,6 +106,15 @@ class HtrgGraphAttentionLayer(nn.Module):
         m1 = self.proj_with_attM(torch.matmul(att_map_m.squeeze(-1).unsqueeze(1), x))
         m2 = self.proj_without_attM(master)
         master = m1 + m2
+        # project (x becomes out_dim here)
+        x1_out = self.proj_with_att(torch.matmul(att_map.squeeze(-1), x))
+        x2_out = self.proj_without_att(x)
+        x = x1_out + x2_out
+        org_size = x.size()
+        x = x.view(-1, org_size[-1])
+        x = self.bn(x)
+        x = x.view(org_size)
+        x = self.act(x)
         out1 = x.narrow(1, 0, num_type1)
         out2 = x.narrow(1, num_type1, num_type2)
         return out1, out2, master
