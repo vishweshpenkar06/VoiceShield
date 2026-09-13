@@ -12,3 +12,4 @@ librosa==0.10.2
 soundfile==0.12.1
 speechbrain==0.5.16
 faster-whisper==1.1.1
+huggingface-hub==0.25.2
