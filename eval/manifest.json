@@ -27,6 +27,6 @@
     "precision": null,
     "recall": null,
     "f1": null,
-    "note": "Metrics require real model checkpoints (RawNet2 + ECAPA-TDNN). Current models use random weights."
+    "note": "Metrics require Indian-language audio datasets (genuine + spoof). AASIST-L and ECAPA-TDNN checkpoints are now real (Phase 5). Eval harness runs with simulated scores until audio data is collected."
   }
 }
