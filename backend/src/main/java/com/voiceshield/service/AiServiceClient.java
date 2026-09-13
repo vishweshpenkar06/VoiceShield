@@ -156,7 +156,7 @@ public class AiServiceClient {
                     .bodyValue(body)
                     .retrieve()
                     .bodyToMono(JsonNode.class)
-                    .block(Duration.ofSeconds(15));
+                    .block(Duration.ofSeconds(30));
 
             if (response == null) {
                 throw new AiServiceException("Empty response from AI /transcribe endpoint");
