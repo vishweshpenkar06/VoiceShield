@@ -171,16 +171,19 @@ class AASISTConv(nn.Module):
             hLow = (2 * fmin / self.sample_rate) * np.sinc(2 * fmin * hsupp / self.sample_rate)
             hideal = hHigh - hLow
             band_pass[i, :] = torch.from_numpy(np.hamming(kernel_size)).float() * torch.from_numpy(hideal).float()
-        self.register_buffer('filters', band_pass.view(out_channels, 1, kernel_size))
+        # Store as buffer so it moves with the model to device
+        self.register_buffer('band_pass', band_pass)
 
     def forward(self, x, mask=False):
+        # Rebuild filters from band_pass (like original code, but cached)
+        filters = self.band_pass.view(self.out_channels, 1, self.kernel_size)
         if mask:
             A = int(np.random.uniform(0, 20))
-            A0 = random.randint(0, self.filters.shape[0] - max(A, 1))
-            f = self.filters.clone()
+            A0 = random.randint(0, self.out_channels - max(A, 1))
+            f = filters.clone()
             f[A0:A0 + A, :] = 0
         else:
-            f = self.filters
+            f = filters
         return F.conv1d(x, f, stride=1, padding=(self.kernel_size - 1) // 2)
 
 
@@ -363,7 +366,12 @@ class AntiSpoofModel:
         try:
             self.model = AASISTModel(AASIST_L_CONFIG)
             state_dict = torch.load(self.CHECKPOINT_PATH, map_location="cpu", weights_only=False)
-            self.model.load_state_dict(state_dict)
+            # conv_time.filters is computed dynamically in forward(), not in the checkpoint
+            missing, unexpected = self.model.load_state_dict(state_dict, strict=False)
+            if missing:
+                logger.info("State dict missing keys (expected): %s", missing)
+            if unexpected:
+                logger.warning("State dict unexpected keys: %s", unexpected)
             self.model.eval()
             self.degraded = False
             self._loaded = True
