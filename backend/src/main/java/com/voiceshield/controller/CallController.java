@@ -31,7 +31,6 @@ public class CallController {
     private final RiskAssessmentRepository riskAssessmentRepo;
     private final VoiceProfileRepository voiceProfileRepo;
     private final PolicyRepository policyRepo;
-    private final ModelVersionRepository modelVersionRepo;
     private final TranscriptSegmentRepository transcriptRepo;
     private final IncidentRepository incidentRepo;
     private final AuditEventRepository auditEventRepo;
@@ -47,7 +46,6 @@ public class CallController {
                           RiskAssessmentRepository riskAssessmentRepo,
                           VoiceProfileRepository voiceProfileRepo,
                           PolicyRepository policyRepo,
-                          ModelVersionRepository modelVersionRepo,
                           TranscriptSegmentRepository transcriptRepo,
                           IncidentRepository incidentRepo,
                           AuditEventRepository auditEventRepo,
@@ -61,7 +59,6 @@ public class CallController {
         this.riskAssessmentRepo = riskAssessmentRepo;
         this.voiceProfileRepo = voiceProfileRepo;
         this.policyRepo = policyRepo;
-        this.modelVersionRepo = modelVersionRepo;
         this.transcriptRepo = transcriptRepo;
         this.incidentRepo = incidentRepo;
         this.auditEventRepo = auditEventRepo;

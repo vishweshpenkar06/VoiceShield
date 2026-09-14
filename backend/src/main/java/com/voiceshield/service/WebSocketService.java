@@ -18,30 +18,24 @@ public class WebSocketService {
         this.messagingTemplate = messagingTemplate;
     }
 
-    public void broadcastRisk(UUID callId, Map<String, Object> riskPayload) {
-        String destination = "/topic/calls/" + callId + "/risk";
+    public void broadcast(UUID callId, String topic, Map<String, Object> payload) {
+        String destination = "/topic/calls/" + callId + "/" + topic;
         try {
-            messagingTemplate.convertAndSend(destination, riskPayload);
+            messagingTemplate.convertAndSend(destination, payload);
         } catch (Exception e) {
-            log.warn("Failed to broadcast risk to {}: {}", destination, e.getMessage());
+            log.warn("Failed to broadcast to {}: {}", destination, e.getMessage());
         }
     }
 
-    public void broadcastTranscript(UUID callId, Map<String, Object> transcriptPayload) {
-        String destination = "/topic/calls/" + callId + "/transcript";
-        try {
-            messagingTemplate.convertAndSend(destination, transcriptPayload);
-        } catch (Exception e) {
-            log.warn("Failed to broadcast transcript to {}: {}", destination, e.getMessage());
-        }
+    public void broadcastRisk(UUID callId, Map<String, Object> payload) {
+        broadcast(callId, "risk", payload);
     }
 
-    public void broadcastAlert(UUID callId, Map<String, Object> alertPayload) {
-        String destination = "/topic/calls/" + callId + "/alert";
-        try {
-            messagingTemplate.convertAndSend(destination, alertPayload);
-        } catch (Exception e) {
-            log.warn("Failed to broadcast alert to {}: {}", destination, e.getMessage());
-        }
+    public void broadcastTranscript(UUID callId, Map<String, Object> payload) {
+        broadcast(callId, "transcript", payload);
+    }
+
+    public void broadcastAlert(UUID callId, Map<String, Object> payload) {
+        broadcast(callId, "alert", payload);
     }
 }

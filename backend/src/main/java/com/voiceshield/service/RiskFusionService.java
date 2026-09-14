@@ -72,7 +72,7 @@ public class RiskFusionService {
                 intentComponent, contextComponent, riskRaw, riskScore, riskLevel);
     }
 
-    public String riskLevelFor(int score) {
+    private String riskLevelFor(int score) {
         if (score < 20) return "LOW";
         if (score < 40) return "GUARDED";
         if (score < 60) return "ELEVATED";

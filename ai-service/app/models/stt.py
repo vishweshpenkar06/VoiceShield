@@ -1,6 +1,6 @@
 import logging
 import numpy as np
-from typing import Optional
+from dataclasses import dataclass
 
 logger = logging.getLogger("voiceshield.ai.stt")
 
@@ -8,12 +8,12 @@ _translator = None
 _model_loaded = False
 
 
+@dataclass
 class TranscriptionResult:
-    def __init__(self, text: str, language: str, confidence: float, segments: list[dict]):
-        self.text = text
-        self.language = language
-        self.confidence = confidence
-        self.segments = segments
+    text: str
+    language: str
+    confidence: float
+    segments: list[dict]
 
 
 def get_translator():
@@ -37,31 +37,15 @@ def is_model_available() -> bool:
 
 
 def transcribe(audio: np.ndarray, sample_rate: int = 16000) -> TranscriptionResult:
-    """Transcribe audio using faster-whisper.
-
-    Returns TranscriptionResult with text, language, confidence, and segments.
-    Falls back to empty result if model unavailable.
-    """
+    """Transcribe audio using faster-whisper."""
     model = get_translator()
 
     if model is None:
         logger.warning("Whisper model unavailable, returning empty transcription")
-        return TranscriptionResult(
-            text="",
-            language="en",
-            confidence=0.0,
-            segments=[]
-        )
+        return TranscriptionResult(text="", language="en", confidence=0.0, segments=[])
 
     try:
-        # Ensure float32 mono
-        if audio.ndim > 1:
-            audio = audio.mean(axis=0)
         audio = audio.astype(np.float32)
-
-        # Normalize if needed
-        if np.max(np.abs(audio)) > 1.0:
-            audio = audio / 32768.0
 
         segments_gen, info = model.transcribe(
             audio,
@@ -84,7 +68,6 @@ def transcribe(audio: np.ndarray, sample_rate: int = 16000) -> TranscriptionResu
                 "no_speech_prob": round(seg.no_speech_prob, 4),
             })
             full_text_parts.append(seg.text.strip())
-            # avg_logprob is log-probability; convert to confidence
             confidence = min(1.0, max(0.0, np.exp(seg.avg_logprob)))
             total_confidence += confidence
             segment_count += 1
@@ -100,9 +83,4 @@ def transcribe(audio: np.ndarray, sample_rate: int = 16000) -> TranscriptionResu
         )
     except Exception as e:
         logger.error("Transcription failed: %s", e)
-        return TranscriptionResult(
-            text="",
-            language="en",
-            confidence=0.0,
-            segments=[]
-        )
+        return TranscriptionResult(text="", language="en", confidence=0.0, segments=[])

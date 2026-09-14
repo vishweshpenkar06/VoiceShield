@@ -1,5 +1,6 @@
 import base64
-import struct
+import io
+import wave
 import logging
 import numpy as np
 from typing import Optional
@@ -19,31 +20,22 @@ def decode_audio_b64(audio_b64: str) -> np.ndarray:
     """
     raw = base64.b64decode(audio_b64)
 
-    # Check for WAV header (RIFF)
+    # WAV: use stdlib wave module
     if raw[:4] == b"RIFF":
-        # Parse WAV: skip 44-byte header (standard PCM)
-        if raw[8:12] == b"WAVE" and raw[12:16] == b"fmt ":
-            # Find data chunk
-            offset = 12
-            while offset < len(raw) - 8:
-                chunk_id = raw[offset : offset + 4]
-                chunk_size = struct.unpack("<I", raw[offset + 4 : offset + 8])[0]
-                if chunk_id == b"data":
-                    data = raw[offset + 8 : offset + 8 + chunk_size]
-                    # Assume 16-bit PCM
-                    samples = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
-                    return samples
-                offset += 8 + chunk_size
-        # Fallback: skip first 44 bytes
-        raw = raw[44:]
+        try:
+            with wave.open(io.BytesIO(raw)) as w:
+                frames = w.readframes(w.getnframes())
+                return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+        except wave.Error:
+            pass  # fall through to raw PCM
 
-    # Try as raw 16-bit PCM
+    # Raw 16-bit PCM
     if len(raw) % 2 == 0:
         samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
         if len(samples) > 0:
             return samples
 
-    # Last resort: treat as raw bytes, normalize
+    # Last resort: raw bytes, normalize
     return np.frombuffer(raw, dtype=np.uint8).astype(np.float32) / 255.0
 
 

@@ -71,8 +71,4 @@ public class IntentDetector {
 
         return new IntentResult(tags, severity, matched);
     }
-
-    public boolean hasSensitiveIntent(IntentResult result) {
-        return !result.tags.isEmpty();
-    }
 }

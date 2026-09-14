@@ -65,12 +65,12 @@ public class ContextEngine {
         if (session.getStartedAt() != null) {
             long elapsedSeconds = java.time.Duration.between(
                     session.getStartedAt(), OffsetDateTime.now()).getSeconds();
-            if (elapsedSeconds > 300) {
-                contextScore += 0.2;
-                reasons.add("long_session:" + elapsedSeconds + "s");
-            } else if (elapsedSeconds > 600) {
+            if (elapsedSeconds > 600) {
                 contextScore += 0.4;
                 reasons.add("extended_session:" + elapsedSeconds + "s");
+            } else if (elapsedSeconds > 300) {
+                contextScore += 0.2;
+                reasons.add("long_session:" + elapsedSeconds + "s");
             }
         }
 

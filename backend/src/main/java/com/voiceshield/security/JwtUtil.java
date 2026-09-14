@@ -70,10 +70,6 @@ public class JwtUtil {
         return extractClaim(token, claims -> claims.get("type", String.class));
     }
 
-    public boolean isTokenExpired(String token) {
-        return extractClaim(token, Claims::getExpiration).before(new Date());
-    }
-
     private <T> T extractClaim(String token, Function<Claims, T> resolver) {
         Claims claims = Jwts.parser()
                 .verifyWith(signingKey)

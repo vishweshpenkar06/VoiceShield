@@ -6,7 +6,6 @@ import com.voiceshield.entity.VoiceProfile;
 import com.voiceshield.repository.AuditEventRepository;
 import com.voiceshield.repository.VoiceProfileRepository;
 import com.voiceshield.service.AiServiceClient;
-import com.voiceshield.service.VoiceProfileService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,14 +22,14 @@ import java.util.Map;
 @RequestMapping("/api/voice-profiles")
 public class VoiceProfileController {
 
-    private final VoiceProfileService voiceProfileService;
+    private final AiServiceClient aiServiceClient;
     private final VoiceProfileRepository voiceProfileRepo;
     private final AuditEventRepository auditEventRepo;
 
-    public VoiceProfileController(VoiceProfileService voiceProfileService,
+    public VoiceProfileController(AiServiceClient aiServiceClient,
                                    VoiceProfileRepository voiceProfileRepo,
                                    AuditEventRepository auditEventRepo) {
-        this.voiceProfileService = voiceProfileService;
+        this.aiServiceClient = aiServiceClient;
         this.voiceProfileRepo = voiceProfileRepo;
         this.auditEventRepo = auditEventRepo;
     }
@@ -50,7 +49,7 @@ public class VoiceProfileController {
             String audioBase64 = Base64.getEncoder().encodeToString(audioBytes);
 
             // Call AI service for embedding
-            double[] embedding = voiceProfileService.extractEmbedding(audioBase64);
+            double[] embedding = aiServiceClient.extractEmbedding(audioBase64);
 
             // Store profile with embedding
             VoiceProfile profile = new VoiceProfile();

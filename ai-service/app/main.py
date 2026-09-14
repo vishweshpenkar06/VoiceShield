@@ -3,9 +3,9 @@ import logging
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from .schemas import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse, ProsodyFeatures
+from .schemas import AnalyzeRequest, AnalyzeResponse, EmbedRequest, EmbedResponse
 from .schemas import TranscribeRequest, TranscribeResponse, TranscribeSegment
-from .pipeline import analyze_chunk, extract_embedding
+from .pipeline import analyze_chunk, extract_embedding, decode_audio_b64
 from .models.speaker_verify import get_speaker_verifier, ModelUnavailableError
 from .models.anti_spoof import get_anti_spoof
 from .models import stt
@@ -67,7 +67,7 @@ async def analyze(req: AnalyzeRequest):
         synthetic_probability=result["synthetic_probability"],
         speaker_similarity=result["speaker_similarity"],
         replay_probability=result["replay_probability"],
-        prosody_features=ProsodyFeatures(**result["prosody_features"]),
+        prosody_features=result["prosody_features"],
         confidence=result["confidence"],
         model_version=result["model_version"],
         is_silence=result["is_silence"],
@@ -112,7 +112,6 @@ async def transcribe(req: TranscribeRequest):
         raise HTTPException(status_code=400, detail="audio_base64 is required")
 
     try:
-        from .pipeline import decode_audio_b64
         audio = decode_audio_b64(req.audio_base64)
         result = stt.transcribe(audio)
     except Exception as e:
