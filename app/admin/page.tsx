@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ShieldCheck, ArrowLeft, Save, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Save, RefreshCw } from 'lucide-react'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 
@@ -18,18 +18,18 @@ interface PolicyData {
 }
 
 const WEIGHT_KEYS = [
-  { key: 'synthetic', label: 'Synthetic Detection', description: 'Weight for AI-generated voice detection' },
-  { key: 'identity', label: 'Identity Mismatch', description: 'Weight for voice impersonation detection' },
-  { key: 'replay', label: 'Replay Detection', description: 'Weight for recording replay detection' },
-  { key: 'intent', label: 'Social Engineering', description: 'Weight for social engineering intent' },
-  { key: 'context', label: 'Context Analysis', description: 'Weight for contextual risk factors' },
+  { key: 'synthetic', label: 'SYNTHETIC', color: '#10b981', description: 'AI-generated voice detection' },
+  { key: 'identity', label: 'IDENTITY', color: '#38bdf8', description: 'Voice impersonation detection' },
+  { key: 'replay', label: 'REPLAY', color: '#a78bfa', description: 'Recording replay detection' },
+  { key: 'intent', label: 'INTENT', color: '#f59e0b', description: 'Social engineering language' },
+  { key: 'context', label: 'CONTEXT', color: '#f97316', description: 'Origin and request history' },
 ]
 
 const THRESHOLD_KEYS = [
-  { key: 'monitor', label: 'MONITOR', color: 'bg-blue-500', description: 'Score above this triggers monitoring' },
-  { key: 'warn', label: 'WARN', color: 'bg-yellow-500', description: 'Score above this triggers warning' },
-  { key: 'verify', label: 'VERIFY', color: 'bg-orange-500', description: 'Score above this triggers verification' },
-  { key: 'block', label: 'BLOCK', color: 'bg-red-500', description: 'Score above this triggers blocking' },
+  { key: 'monitor', label: 'MONITOR', color: 'var(--risk-guarded)', description: 'Score above this triggers monitoring' },
+  { key: 'warn', label: 'WARN', color: 'var(--risk-elevated)', description: 'Score above this triggers warning' },
+  { key: 'verify', label: 'VERIFY', color: 'var(--risk-high)', description: 'Score above this triggers verification' },
+  { key: 'block', label: 'BLOCK', color: 'var(--risk-critical)', description: 'Score above this triggers blocking' },
 ]
 
 export default function AdminPage() {
@@ -62,9 +62,7 @@ export default function AdminPage() {
     }
   }
 
-  useEffect(() => {
-    if (token) fetchPolicy()
-  }, [token])
+  useEffect(() => { if (token) fetchPolicy() }, [token])
 
   const handleSave = async () => {
     setSaving(true)
@@ -101,53 +99,70 @@ export default function AdminPage() {
     setThresholds(prev => ({ ...prev, [key]: value }))
   }
 
+  const weightSum = Object.values(weights).reduce((a, b) => a + b, 0)
+  const weightSumPct = (weightSum * 100).toFixed(0)
+  const weightValid = Math.abs(weightSum - 1.0) < 0.01
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#080c14]">
-        <div className="text-slate-400">Loading policy...</div>
+      <div className="admin-page">
+        <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+          <span className="t-data-sm">Loading policy...</span>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-[#080c14] p-6">
-      <div className="max-w-4xl mx-auto">
-        <div className="flex items-center gap-3 mb-8">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push('/')}
-            className="text-slate-400 hover:text-white"
-          >
+    <div className="admin-page">
+      <div style={{ maxWidth: 900, margin: '0 auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 28 }}>
+          <Button variant="ghost" size="sm" onClick={() => router.push('/')} style={{ color: 'var(--muted)' }}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <ShieldCheck className="w-8 h-8 text-emerald-500" />
           <div>
-            <h1 className="text-xl font-bold text-white">POLICY CONFIGURATION</h1>
-            <p className="text-xs text-slate-400">Adjust risk fusion weights and decision thresholds</p>
+            <h1 className="t-title">POLICY CONFIGURATION</h1>
+            <p className="t-micro" style={{ color: 'var(--muted)', marginTop: 2 }}>Adjust risk fusion weights and decision thresholds</p>
           </div>
-          {user?.role === 'ADMIN' && <Badge className="ml-auto">ADMIN</Badge>}
+          {user?.role === 'ADMIN' && <Badge className="ml-auto" style={{ font: '9px var(--font-mono)' }}>ADMIN</Badge>}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Weights Panel */}
-          <div className="bg-[#0f172a] border border-[#26344a] rounded-lg p-6">
-            <div className="flex items-center justify-between mb-6">
+        <div className="admin-grid">
+          {/* ── Weights Panel ── */}
+          <div className="admin-panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
               <div>
-                <h2 className="text-lg font-bold text-white">Risk Fusion Weights</h2>
-                <p className="text-xs text-slate-400">Must sum to 1.0</p>
+                <h2 className="t-heading">RISK FUSION WEIGHTS</h2>
+                <p className="t-micro" style={{ color: 'var(--muted-dim)', marginTop: 2 }}>Must sum to 1.0</p>
               </div>
-              <Badge variant="outline">
-                Sum: {(Object.values(weights).reduce((a, b) => a + b, 0) * 100).toFixed(0)}%
+              <Badge variant="outline" style={{
+                font: '10px var(--font-mono)',
+                color: weightValid ? 'var(--risk-low)' : 'var(--crimson)',
+                borderColor: weightValid ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)',
+              }}>
+                {weightSumPct}%
               </Badge>
             </div>
 
-            <div className="space-y-4">
-              {WEIGHT_KEYS.map(({ key, label, description }) => (
+            {/* Stacked weight bar */}
+            <div className="weight-bar">
+              {WEIGHT_KEYS.map(({ key, color }) => (
+                <div key={key} style={{
+                  width: `${((weights[key] || 0) / Math.max(weightSum, 0.01)) * 100}%`,
+                  background: color,
+                }} />
+              ))}
+            </div>
+
+            <div className="space-y-4" style={{ marginTop: 16 }}>
+              {WEIGHT_KEYS.map(({ key, label, color, description }) => (
                 <div key={key}>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-sm text-slate-300">{label}</label>
-                    <span className="text-sm text-white font-mono">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+                    <label style={{ fontSize: 12, color: 'var(--foreground)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ width: 8, height: 8, borderRadius: 2, background: color, display: 'inline-block' }} />
+                      {label}
+                    </label>
+                    <span className="t-data" style={{ color: 'var(--foreground)' }}>
                       {((weights[key] || 0) * 100).toFixed(0)}%
                     </span>
                   </div>
@@ -158,32 +173,79 @@ export default function AdminPage() {
                     step="0.01"
                     value={weights[key] || 0}
                     onChange={e => updateWeight(key, parseFloat(e.target.value))}
-                    className="w-full h-2 bg-[#1e293b] rounded-lg appearance-none cursor-pointer accent-emerald-500"
                   />
-                  <p className="text-xs text-slate-500 mt-1">{description}</p>
+                  <p className="t-data-sm" style={{ color: 'var(--muted-dim)', marginTop: 3 }}>{description}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Thresholds Panel */}
-          <div className="bg-[#0f172a] border border-[#26344a] rounded-lg p-6">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-lg font-bold text-white">Decision Thresholds</h2>
-                <p className="text-xs text-slate-400">Risk score boundaries</p>
-              </div>
+          {/* ── Thresholds Panel ── */}
+          <div className="admin-panel">
+            <div style={{ marginBottom: 16 }}>
+              <h2 className="t-heading">DECISION THRESHOLDS</h2>
+              <p className="t-micro" style={{ color: 'var(--muted-dim)', marginTop: 2 }}>Risk score boundaries</p>
+            </div>
+
+            {/* Threshold visualization */}
+            <div style={{
+              height: 40,
+              background: 'var(--panel-3)',
+              border: '1px solid var(--border)',
+              borderRadius: 2,
+              position: 'relative',
+              margin: '12px 0 20px',
+              overflow: 'hidden',
+            }}>
+              {/* Gradient fill */}
+              <div style={{
+                position: 'absolute',
+                top: 0, bottom: 0, left: 0,
+                width: `${Math.min(100, (thresholds.block || 85))}%`,
+                background: 'linear-gradient(90deg, var(--risk-low-bg) 0%, var(--risk-guarded-bg) 25%, var(--risk-elevated-bg) 50%, var(--risk-high-bg) 75%, var(--risk-critical-bg) 100%)',
+              }} />
+              {/* Markers */}
+              {THRESHOLD_KEYS.map(({ key, color, label }) => (
+                <div key={key} style={{
+                  position: 'absolute',
+                  top: 0, bottom: 0,
+                  left: `${thresholds[key] || 0}%`,
+                  width: 2,
+                  background: color,
+                  zIndex: 2,
+                }}>
+                  <span style={{
+                    position: 'absolute',
+                    top: -16,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    font: '8px var(--font-mono)',
+                    color,
+                    whiteSpace: 'nowrap',
+                    letterSpacing: '0.06em',
+                  }}>{label}</span>
+                </div>
+              ))}
+              {/* Score line */}
+              <div style={{
+                position: 'absolute',
+                top: 0, bottom: 0,
+                left: '50%',
+                width: 1,
+                background: 'var(--foreground)',
+                opacity: 0.4,
+              }} />
             </div>
 
             <div className="space-y-4">
               {THRESHOLD_KEYS.map(({ key, label, color, description }) => (
                 <div key={key}>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-sm text-slate-300 flex items-center gap-2">
-                      <span className={`w-3 h-3 rounded-full ${color}`} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+                    <label style={{ fontSize: 12, color: 'var(--foreground)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ width: 8, height: 8, borderRadius: 2, background: color, display: 'inline-block' }} />
                       {label}
                     </label>
-                    <span className="text-sm text-white font-mono">
+                    <span className="t-data" style={{ color: 'var(--foreground)' }}>
                       ≥ {thresholds[key] || 0}
                     </span>
                   </div>
@@ -194,61 +256,77 @@ export default function AdminPage() {
                     step="1"
                     value={thresholds[key] || 0}
                     onChange={e => updateThreshold(key, parseInt(e.target.value))}
-                    className="w-full h-2 bg-[#1e293b] rounded-lg appearance-none cursor-pointer accent-emerald-500"
                   />
-                  <p className="text-xs text-slate-500 mt-1">{description}</p>
+                  <p className="t-data-sm" style={{ color: 'var(--muted-dim)', marginTop: 3 }}>{description}</p>
                 </div>
               ))}
             </div>
           </div>
         </div>
 
-        {/* Policy Info */}
-        <div className="mt-6 bg-[#1e293b] border border-[#26344a] rounded-lg p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-400">
-                Policy ID: <span className="text-white font-mono">{policy?.id?.slice(0, 8) || 'N/A'}</span>
-              </p>
-              <p className="text-sm text-slate-400">
-                Version: <span className="text-white">{policy?.version || 'N/A'}</span>
-              </p>
-            </div>
-            <Badge className={policy?.isActive ? 'bg-emerald-500' : 'bg-slate-500'}>
-              {policy?.isActive ? 'ACTIVE' : 'INACTIVE'}
-            </Badge>
+        {/* ── Policy Info Bar ── */}
+        <div style={{
+          marginTop: 16,
+          padding: '12px 16px',
+          background: 'var(--panel)',
+          border: '1px solid var(--border)',
+          borderRadius: 2,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}>
+          <div style={{ display: 'flex', gap: 24 }}>
+            <span className="t-data-sm" style={{ color: 'var(--muted)' }}>
+              POLICY <span style={{ color: 'var(--foreground)' }}>{policy?.id?.slice(0, 8) || 'N/A'}</span>
+            </span>
+            <span className="t-data-sm" style={{ color: 'var(--muted)' }}>
+              VERSION <span style={{ color: 'var(--foreground)' }}>{policy?.version || 'N/A'}</span>
+            </span>
           </div>
+          <Badge style={{
+            font: '9px var(--font-mono)',
+            background: policy?.isActive ? 'var(--risk-low-bg)' : 'var(--panel-2)',
+            color: policy?.isActive ? 'var(--risk-low)' : 'var(--muted)',
+            borderColor: policy?.isActive ? 'rgba(34,197,94,0.3)' : 'var(--border)',
+          }}>
+            {policy?.isActive ? 'ACTIVE' : 'INACTIVE'}
+          </Badge>
         </div>
 
-        {/* Actions */}
-        <div className="mt-6 flex gap-3">
-          <Button
-            variant="outline"
-            onClick={fetchPolicy}
-            disabled={loading}
-            className="flex items-center gap-2"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Reload
+        {/* ── Actions ── */}
+        <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
+          <Button variant="outline" onClick={fetchPolicy} disabled={loading}>
+            <RefreshCw data-icon="inline-start" /> RELOAD
           </Button>
-          <Button
-            onClick={handleSave}
-            disabled={saving || user?.role !== 'ADMIN'}
-            className="flex items-center gap-2"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? 'SAVING...' : 'SAVE POLICY'}
+          <Button onClick={handleSave} disabled={saving || user?.role !== 'ADMIN'}>
+            <Save data-icon="inline-start" /> {saving ? 'SAVING...' : 'SAVE POLICY'}
           </Button>
         </div>
 
         {error && (
-          <div className="mt-4 p-3 bg-red-900/30 border border-red-700 rounded text-red-400 text-sm">
+          <div style={{
+            marginTop: 12,
+            padding: '10px 12px',
+            background: 'var(--risk-critical-bg)',
+            border: '1px solid rgba(239,68,68,0.3)',
+            borderRadius: 2,
+            color: 'var(--crimson)',
+            font: '12px var(--font-mono)',
+          }}>
             {error}
           </div>
         )}
 
         {success && (
-          <div className="mt-4 p-3 bg-emerald-900/30 border border-emerald-700 rounded text-emerald-400 text-sm">
+          <div style={{
+            marginTop: 12,
+            padding: '10px 12px',
+            background: 'var(--risk-low-bg)',
+            border: '1px solid rgba(34,197,94,0.3)',
+            borderRadius: 2,
+            color: 'var(--risk-low)',
+            font: '12px var(--font-mono)',
+          }}>
             {success}
           </div>
         )}
