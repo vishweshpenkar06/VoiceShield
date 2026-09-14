@@ -267,7 +267,7 @@ public class CallController {
             // Build response
             RiskResponse response = buildRiskResponse(
                     id.toString(), fusionResult, smoothed, policyAction,
-                    aiResult.modelVersion(), factorsJson, explanation);
+                    aiResult.modelVersion(), factorsJson, explanation, aiResult.degraded());
 
             return ResponseEntity.ok(response);
         } catch (AiServiceClient.AiServiceException e) {
