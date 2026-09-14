@@ -13,6 +13,7 @@ public class RiskResponse {
     private String policyAction;
     private ModelVersions modelVersions;
     private String explanation;
+    private Boolean degraded;
 
     // Getters and setters
     public String getCallId() { return callId; }
@@ -33,6 +34,8 @@ public class RiskResponse {
     public void setModelVersions(ModelVersions modelVersions) { this.modelVersions = modelVersions; }
     public String getExplanation() { return explanation; }
     public void setExplanation(String explanation) { this.explanation = explanation; }
+    public Boolean getDegraded() { return degraded; }
+    public void setDegraded(Boolean degraded) { this.degraded = degraded; }
 
     public static class Factors {
         private FactorDetail synthetic;

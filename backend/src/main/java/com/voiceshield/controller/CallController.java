@@ -497,7 +497,7 @@ public class CallController {
     private RiskResponse buildRiskResponse(String callId, RiskFusionService.Result fusionResult,
                                             int smoothed, String policyAction,
                                             String modelVersion, String factorsJson,
-                                            String explanation) {
+                                            String explanation, boolean degraded) {
         RiskResponse response = new RiskResponse();
         response.setCallId(callId);
         response.setTimestamp(OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
@@ -518,6 +518,7 @@ public class CallController {
         mv.setSpeakerVerify("ecapa-voxceleb-v1");
         mv.setStt("faster-whisper-base");
         response.setModelVersions(mv);
+        response.setDegraded(degraded);
 
         return response;
     }
