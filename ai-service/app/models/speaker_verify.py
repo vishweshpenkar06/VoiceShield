@@ -88,7 +88,7 @@ class SpeakerVerifier:
         enrolled = np.array(enrolled_embedding, dtype=np.float32)
         enrolled = enrolled / (np.linalg.norm(enrolled) + 1e-8)
         similarity = float(np.dot(input_emb, enrolled))
-        return max(0.0, min(1.0, (similarity + 1.0) / 2.0))  # map [-1,1] to [0,1]
+        return max(0.0, min(1.0, similarity))
 
 
 _speaker_instance: Optional[SpeakerVerifier] = None
