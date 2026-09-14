@@ -378,7 +378,7 @@ public class CallController {
             incident.setCallId(callId);
             incident.setSeverity(policyAction);
             incident.setStatus("OPEN");
-            incident.setReason("Risk score " + smoothed + " triggered " + policyAction
+            incident.setReason("Risk score " + fusionResult.riskScore + " triggered " + policyAction
                     + (degraded ? " (degraded mode)" : ""));
 
             Map<String, Object> snapshot = new LinkedHashMap<>();
