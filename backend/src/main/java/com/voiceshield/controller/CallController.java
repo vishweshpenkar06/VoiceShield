@@ -594,6 +594,7 @@ public class CallController {
         response.setRiskScoreSmoothed(smoothed);
         response.setRiskLevel(fusionResult.riskLevel);
         response.setPolicyAction(policyAction);
+        response.setDegraded(true);
         response.setExplanation("AI service unreachable — operating in degraded fail-safe mode. All assessments forced to VERIFY.");
 
         try {
