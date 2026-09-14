@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/button'
-import { ShieldCheck } from 'lucide-react'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -18,7 +17,6 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     setLoading(true)
-
     try {
       await login(email, password)
       router.push('/')
@@ -30,60 +28,66 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#080c14]">
-      <div className="w-full max-w-md p-8 bg-[#0f172a] border border-[#26344a] rounded-lg">
-        <div className="flex items-center gap-3 mb-8">
-          <ShieldCheck className="w-8 h-8 text-emerald-500" />
-          <div>
-            <h1 className="text-xl font-bold text-white">VOICESHIELD</h1>
-            <p className="text-xs text-slate-400">SIH26104 // Secure Login</p>
-          </div>
+    <div className="login-page">
+      <div className="login-card">
+        <div className="mb-8">
+          <h1 className="t-title" style={{ color: 'var(--foreground)' }}>VOICESHIELD</h1>
+          <p className="t-micro" style={{ color: 'var(--muted)', marginTop: 4 }}>SIH26104 // Operator Access</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs text-slate-400 mb-1">EMAIL</label>
+            <label className="t-micro" style={{ color: 'var(--muted)', display: 'block', marginBottom: 6 }}>EMAIL</label>
             <input
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
-              className="w-full px-3 py-2 bg-[#1e293b] border border-[#26344a] rounded text-white text-sm focus:outline-none focus:border-emerald-500"
+              className="login-input"
               placeholder="admin@voiceshield.local"
               required
             />
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">PASSWORD</label>
+            <label className="t-micro" style={{ color: 'var(--muted)', display: 'block', marginBottom: 6 }}>PASSWORD</label>
             <input
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              className="w-full px-3 py-2 bg-[#1e293b] border border-[#26344a] rounded text-white text-sm focus:outline-none focus:border-emerald-500"
+              className="login-input"
               placeholder="••••••••"
               required
             />
           </div>
 
           {error && (
-            <div className="p-3 bg-red-900/30 border border-red-700 rounded text-red-400 text-sm">
+            <div style={{
+              padding: '10px 12px',
+              background: 'var(--risk-critical-bg)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: 2,
+              color: 'var(--crimson)',
+              font: '12px var(--font-mono)',
+            }}>
               {error}
             </div>
           )}
 
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={loading}
-          >
+          <Button type="submit" className="w-full" disabled={loading}>
             {loading ? 'AUTHENTICATING...' : 'LOGIN'}
           </Button>
         </form>
 
-        <div className="mt-6 p-3 bg-[#1e293b] rounded text-xs text-slate-400">
-          <p className="font-medium text-slate-300 mb-1">Demo Credentials:</p>
-          <p>Admin: admin@voiceshield.local / admin123</p>
-          <p>Operator: operator@voiceshield.local / operator123</p>
+        <div style={{
+          marginTop: 24,
+          padding: '12px',
+          background: 'var(--panel-2)',
+          border: '1px solid var(--border)',
+          borderRadius: 2,
+        }}>
+          <p className="t-micro" style={{ color: 'var(--muted)', marginBottom: 6 }}>DEMO CREDENTIALS</p>
+          <p className="t-data-sm" style={{ color: 'var(--foreground)' }}>admin@voiceshield.local / admin123</p>
+          <p className="t-data-sm" style={{ color: 'var(--muted)', marginTop: 2 }}>operator@voiceshield.local / operator123</p>
         </div>
       </div>
     </div>
