@@ -1,3 +1,4 @@
+import { ReticleDev } from './reticle-dev';
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Providers } from './providers'
@@ -38,7 +39,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark bg-background">
-      <body className="antialiased">
+      <body className="antialiased">{process.env.NODE_ENV === 'development' ? <ReticleDev /> : null}
         <Providers>
           {children}
         </Providers>
