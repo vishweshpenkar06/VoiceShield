@@ -83,7 +83,7 @@ function HeaderStrip({ s }: { s: ReturnType<typeof useVoiceShieldSession> }) {
 function ThreatBanner({ s }: { s: ReturnType<typeof useVoiceShieldSession> }) {
   const level = s.locked ? 'critical' : signal(s.policy)
   return (
-    <section className={`threat-banner ${level}`} aria-live="polimate">
+    <section className={`threat-banner ${level}`} aria-live="polite">
       <div>
         <span className="eyebrow">
           <TriangleAlert /> THREAT ASSESSMENT / {s.running ? 'STREAM ACTIVE' : 'IDLE'}

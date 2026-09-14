@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ShieldCheck, ArrowLeft, RefreshCw, Activity, Server, Brain } from 'lucide-react'
+import { ArrowLeft, RefreshCw } from 'lucide-react'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 const AI_BASE = process.env.NEXT_PUBLIC_AI_URL || 'http://localhost:8000'
@@ -40,6 +40,7 @@ export default function HealthPage() {
   const [modelVersions, setModelVersions] = useState<ModelVersion[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [latencyHistory, setLatencyHistory] = useState<number[]>([])
   const { token } = useAuth()
   const router = useRouter()
 
@@ -48,38 +49,27 @@ export default function HealthPage() {
     setError('')
     try {
       const [backendRes, aiRes] = await Promise.allSettled([
-        fetch(`${API_BASE}/health`, {
-          headers: { 'Authorization': `Bearer ${token}` },
-        }),
+        fetch(`${API_BASE}/health`, { headers: { 'Authorization': `Bearer ${token}` } }),
         fetch(`${AI_BASE}/health`),
       ])
 
       if (backendRes.status === 'fulfilled' && backendRes.value.ok) {
         const data = await backendRes.value.json()
-        setBackendHealth({
-          status: data.status || 'UP',
-          timestamp: new Date().toISOString(),
-          version: '1.0.0',
-        })
+        setBackendHealth({ status: data.status || 'UP', timestamp: new Date().toISOString(), version: '1.0.0' })
       }
 
       if (aiRes.status === 'fulfilled' && aiRes.value.ok) {
         const data = await aiRes.value.json()
         setAiHealth(data)
+        if (data.latency_ms) {
+          setLatencyHistory(prev => [...prev.slice(-19), data.latency_ms])
+        }
       }
 
-      // Try to fetch model versions from backend
       try {
-        const modelsRes = await fetch(`${API_BASE}/api/health/models`, {
-          headers: { 'Authorization': `Bearer ${token}` },
-        })
-        if (modelsRes.ok) {
-          const models = await modelsRes.json()
-          setModelVersions(models)
-        }
-      } catch {
-        // Models endpoint may not exist yet
-      }
+        const modelsRes = await fetch(`${API_BASE}/api/health/models`, { headers: { 'Authorization': `Bearer ${token}` } })
+        if (modelsRes.ok) setModelVersions(await modelsRes.json())
+      } catch { /* Models endpoint may not exist */ }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Health check failed')
     } finally {
@@ -87,109 +77,159 @@ export default function HealthPage() {
     }
   }
 
-  useEffect(() => {
-    if (token) fetchHealth()
-  }, [token])
+  useEffect(() => { if (token) fetchHealth() }, [token])
 
-  const getStatusColor = (status: string) => {
-    switch (status?.toUpperCase()) {
-      case 'UP': return 'bg-emerald-500'
-      case 'DEGRADED': return 'bg-yellow-500'
-      case 'DOWN': return 'bg-red-500'
-      default: return 'bg-slate-500'
+  const statusFor = (s: string) => {
+    switch (s?.toUpperCase()) {
+      case 'UP': return 'up'
+      case 'DEGRADED': return 'degraded'
+      case 'DOWN': return 'down'
+      default: return 'down'
     }
   }
 
+  const statusLabel = (s: string) => {
+    switch (s?.toUpperCase()) {
+      case 'UP': return 'OPERATIONAL'
+      case 'DEGRADED': return 'DEGRADED'
+      case 'DOWN': return 'DOWN'
+      default: return 'UNKNOWN'
+    }
+  }
+
+  const latencyQuality = (ms: number) => {
+    if (ms < 100) return { label: 'EXCELLENT', color: 'var(--risk-low)' }
+    if (ms < 300) return { label: 'GOOD', color: 'var(--risk-low)' }
+    if (ms < 500) return { label: 'FAIR', color: 'var(--risk-elevated)' }
+    return { label: 'SLOW', color: 'var(--risk-critical)' }
+  }
+
   return (
-    <div className="min-h-screen bg-[#080c14] p-6">
-      <div className="max-w-4xl mx-auto">
-        <div className="flex items-center gap-3 mb-8">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push('/')}
-            className="text-slate-400 hover:text-white"
-          >
+    <div className="health-page">
+      <div style={{ maxWidth: 800, margin: '0 auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 28 }}>
+          <Button variant="ghost" size="sm" onClick={() => router.push('/')} style={{ color: 'var(--muted)' }}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <ShieldCheck className="w-8 h-8 text-emerald-500" />
           <div>
-            <h1 className="text-xl font-bold text-white">SYSTEM HEALTH</h1>
-            <p className="text-xs text-slate-400">Service status and model information</p>
+            <h1 className="t-title">SYSTEM HEALTH</h1>
+            <p className="t-micro" style={{ color: 'var(--muted)', marginTop: 2 }}>Service status and model information</p>
           </div>
         </div>
 
         {loading ? (
-          <div className="text-center py-12 text-slate-400">Checking services...</div>
+          <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+            <span className="t-data-sm">Checking services...</span>
+          </div>
         ) : error ? (
-          <div className="p-4 bg-red-900/30 border border-red-700 rounded text-red-400">
+          <div style={{
+            padding: '12px 16px',
+            background: 'var(--risk-critical-bg)',
+            border: '1px solid rgba(239,68,68,0.3)',
+            borderRadius: 2,
+            color: 'var(--crimson)',
+            font: '12px var(--font-mono)',
+          }}>
             {error}
           </div>
         ) : (
-          <div className="space-y-6">
-            {/* Service Status Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Service Cards */}
+            <div className="health-grid">
               {/* Backend */}
-              <div className="bg-[#0f172a] border border-[#26344a] rounded-lg p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <Server className="w-6 h-6 text-slate-400" />
+              <div className={`health-card status-${statusFor(backendHealth?.status || '')}`}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                   <div>
-                    <h2 className="font-bold text-white">Backend API</h2>
-                    <p className="text-xs text-slate-400">Spring Boot (Java 21)</p>
+                    <p className="t-micro" style={{ color: 'var(--muted-dim)', marginBottom: 4 }}>BACKEND API</p>
+                    <p className="t-data-sm" style={{ color: 'var(--muted)' }}>Spring Boot · Java 21</p>
                   </div>
+                  <Badge variant="outline" style={{ font: '9px var(--font-mono)' }}>
+                    v{backendHealth?.version || '—'}
+                  </Badge>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`w-3 h-3 rounded-full ${getStatusColor(backendHealth?.status || '')}`} />
-                  <span className="text-white">{backendHealth?.status || 'UNKNOWN'}</span>
+                <div className="status-indicator" style={{ marginBottom: 8 }}>
+                  <span className={`status-dot ${statusFor(backendHealth?.status || '')}`} />
+                  <span style={{ color: 'var(--foreground)' }}>{statusLabel(backendHealth?.status || '')}</span>
                 </div>
-                <p className="text-xs text-slate-500 mt-2">
-                  {backendHealth?.timestamp ? new Date(backendHealth.timestamp).toLocaleString() : 'N/A'}
-                </p>
+                {backendHealth?.timestamp && (
+                  <p className="t-data-sm" style={{ color: 'var(--muted-dim)' }}>
+                    Last checked: {new Date(backendHealth.timestamp).toLocaleTimeString()}
+                  </p>
+                )}
               </div>
 
               {/* AI Service */}
-              <div className="bg-[#0f172a] border border-[#26344a] rounded-lg p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <Brain className="w-6 h-6 text-slate-400" />
+              <div className={`health-card status-${statusFor(aiHealth?.status || '')}`}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                   <div>
-                    <h2 className="font-bold text-white">AI Service</h2>
-                    <p className="text-xs text-slate-400">FastAPI (Python 3.11)</p>
+                    <p className="t-micro" style={{ color: 'var(--muted-dim)', marginBottom: 4 }}>AI SERVICE</p>
+                    <p className="t-data-sm" style={{ color: 'var(--muted)' }}>FastAPI · Python 3.11</p>
                   </div>
+                  <Badge variant="outline" style={{ font: '9px var(--font-mono)' }}>
+                    {aiHealth?.model_version || '—'}
+                  </Badge>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`w-3 h-3 rounded-full ${getStatusColor(aiHealth?.status || '')}`} />
-                  <span className="text-white">{aiHealth?.status || 'UNKNOWN'}</span>
+                <div className="status-indicator" style={{ marginBottom: 8 }}>
+                  <span className={`status-dot ${statusFor(aiHealth?.status || '')}`} />
+                  <span style={{ color: 'var(--foreground)' }}>{statusLabel(aiHealth?.status || '')}</span>
                 </div>
                 {aiHealth?.latency_ms !== undefined && (
-                  <p className="text-xs text-slate-500 mt-2">
-                    Latency: {aiHealth.latency_ms}ms
-                  </p>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
+                    <span className="t-data" style={{ color: 'var(--foreground)' }}>{aiHealth.latency_ms}ms</span>
+                    <span className="t-micro" style={{ color: latencyQuality(aiHealth.latency_ms).color }}>
+                      {latencyQuality(aiHealth.latency_ms).label}
+                    </span>
+                  </div>
                 )}
               </div>
             </div>
 
+            {/* Latency Sparkline */}
+            {latencyHistory.length > 1 && (
+              <div className="health-card" style={{ gridColumn: '1 / -1' }}>
+                <p className="t-micro" style={{ color: 'var(--muted-dim)', marginBottom: 12 }}>LATENCY HISTORY</p>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 48 }}>
+                  {latencyHistory.map((ms, i) => {
+                    const maxMs = Math.max(...latencyHistory, 1)
+                    const height = Math.max(4, (ms / maxMs) * 44)
+                    const q = latencyQuality(ms)
+                    return (
+                      <div key={i} style={{
+                        flex: 1,
+                        height: `${height}px`,
+                        background: q.color,
+                        borderRadius: 1,
+                        opacity: 0.7,
+                        transition: 'height 250ms ease',
+                      }} title={`${ms}ms`} />
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Model Status */}
             {aiHealth?.models_loaded && (
-              <div className="bg-[#0f172a] border border-[#26344a] rounded-lg p-6">
-                <h3 className="font-bold text-white mb-4">Loaded Models</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex items-center gap-3">
-                    <Activity className="w-5 h-5 text-slate-400" />
-                    <div>
-                      <p className="text-sm text-white">Anti-Spoof</p>
-                      <Badge className={aiHealth.models_loaded.anti_spoof ? 'bg-emerald-500' : 'bg-slate-500'}>
-                        {aiHealth.models_loaded.anti_spoof ? 'LOADED' : 'NOT LOADED'}
-                      </Badge>
+              <div className="health-card">
+                <p className="t-micro" style={{ color: 'var(--muted-dim)', marginBottom: 12 }}>LOADED MODELS</p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                  <div>
+                    <div className="status-indicator" style={{ marginBottom: 6 }}>
+                      <span className={`status-dot ${aiHealth.models_loaded.anti_spoof ? 'up' : 'down'}`} />
+                      <span style={{ color: 'var(--foreground)', fontSize: 12 }}>Anti-Spoof (AASIST-L)</span>
                     </div>
+                    <p className="t-data-sm" style={{ color: 'var(--muted-dim)' }}>
+                      {aiHealth.models_loaded.anti_spoof ? '85,306 params · EER 0.83%' : 'Not loaded'}
+                    </p>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Activity className="w-5 h-5 text-slate-400" />
-                    <div>
-                      <p className="text-sm text-white">Speaker Verify</p>
-                      <Badge className={aiHealth.models_loaded.speaker_verify ? 'bg-emerald-500' : 'bg-slate-500'}>
-                        {aiHealth.models_loaded.speaker_verify ? 'LOADED' : 'NOT LOADED'}
-                      </Badge>
+                  <div>
+                    <div className="status-indicator" style={{ marginBottom: 6 }}>
+                      <span className={`status-dot ${aiHealth.models_loaded.speaker_verify ? 'up' : 'down'}`} />
+                      <span style={{ color: 'var(--foreground)', fontSize: 12 }}>Speaker Verify (ECAPA-TDNN)</span>
                     </div>
+                    <p className="t-data-sm" style={{ color: 'var(--muted-dim)' }}>
+                      {aiHealth.models_loaded.speaker_verify ? '192-dim embeddings · VoxCeleb' : 'Not loaded'}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -197,19 +237,27 @@ export default function HealthPage() {
 
             {/* Model Versions */}
             {modelVersions.length > 0 && (
-              <div className="bg-[#0f172a] border border-[#26344a] rounded-lg p-6">
-                <h3 className="font-bold text-white mb-4">Model Versions</h3>
-                <div className="space-y-3">
+              <div className="health-card">
+                <p className="t-micro" style={{ color: 'var(--muted-dim)', marginBottom: 12 }}>MODEL VERSIONS</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {modelVersions.map(model => (
-                    <div key={model.id} className="flex items-center justify-between p-3 bg-[#1e293b] rounded">
+                    <div key={model.id} style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      background: 'var(--panel-2)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 2,
+                    }}>
                       <div>
-                        <p className="text-sm text-white">{model.name}</p>
-                        <p className="text-xs text-slate-400">{model.task}</p>
+                        <p style={{ fontSize: 12, color: 'var(--foreground)' }}>{model.name}</p>
+                        <p className="t-data-sm" style={{ color: 'var(--muted-dim)' }}>{model.task}</p>
                       </div>
-                      <div className="text-right">
-                        <Badge variant="outline">{model.version}</Badge>
-                        <p className="text-xs text-slate-500 mt-1">
-                          {model.calibrated_at ? new Date(model.calibrated_at).toLocaleDateString() : 'N/A'}
+                      <div style={{ textAlign: 'right' }}>
+                        <Badge variant="outline" style={{ font: '9px var(--font-mono)' }}>{model.version}</Badge>
+                        <p className="t-data-sm" style={{ color: 'var(--muted-dim)', marginTop: 3 }}>
+                          {model.calibrated_at ? new Date(model.calibrated_at).toLocaleDateString() : '—'}
                         </p>
                       </div>
                     </div>
@@ -218,16 +266,10 @@ export default function HealthPage() {
               </div>
             )}
 
-            {/* Refresh Button */}
-            <div className="flex justify-center">
-              <Button
-                variant="outline"
-                onClick={fetchHealth}
-                disabled={loading}
-                className="flex items-center gap-2"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Refresh
+            {/* Refresh */}
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <Button variant="outline" onClick={fetchHealth} disabled={loading}>
+                <RefreshCw data-icon="inline-start" /> REFRESH
               </Button>
             </div>
           </div>
