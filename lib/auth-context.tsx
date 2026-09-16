@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+import { setAuthToken } from './api-client'
 
 interface User {
   email: string
@@ -39,12 +40,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(data.token)
     setRefreshToken(data.refreshToken)
     setUser(data.user)
+    setAuthToken(data.token)
   }, [])
 
   const logout = useCallback(() => {
     setToken(null)
     setRefreshToken(null)
     setUser(null)
+    setAuthToken(null)
   }, [])
 
   return (
